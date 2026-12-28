@@ -50,3 +50,17 @@ def test_failed_read_does_not_defer_pending_work(tmp_path, monkeypatch):
     text = display(tmp_path, cache, 132)
     assert "unavailable" in text and "Last successful reading (32s ago)" in text
     assert "pending" in text and "deferred" not in text
+
+
+def test_dashboard_samples_are_bounded_and_guidance_is_saved(tmp_path, monkeypatch):
+    from task_guardian.monitor import sessions
+
+    cache = tmp_path / "cache"
+    monkeypatch.setattr(hooks, "read_live", lambda _: {"remainingPercent": 4})
+    for i in range(242):
+        hooks.handle("antigravity", "PreInvocation", {"cwd": str(tmp_path), "conversationId": "x"},
+                     cache, 100 + i * 31)
+    row, = sessions(tmp_path, cache, 100 + 241 * 31)
+    assert len(row["samples"]) == 240
+    assert row["guidance"]["at"] == 100
+    assert "[close]" in row["guidance"]["message"]

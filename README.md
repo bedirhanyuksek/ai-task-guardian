@@ -44,6 +44,20 @@ it can select an independently usable milestone with all its prerequisites.
 Deferred requirements stay open. The agent must follow the instructions.
 [How auto-plan works and what it costs](docs/SUBSCRIPTIONS.md#agent-assisted-planning)
 
+## Local dashboard
+
+Run `./guardian dashboard --project /path/to/app` and open the printed
+loopback URL. The Turkish dashboard refreshes every five seconds while open.
+Press Ctrl+C in the server terminal to stop it. Use `--port 0` to choose
+an available port. The server only reads project and hook state. It makes
+no quota calls. Local processes can read the dashboard while it runs.
+
+The hook retains the latest 240 quota readings and the last guidance sent
+per session. Charts begin when collection starts. If the agent stops before
+another hook runs, the last measurement becomes stale and may never show zero.
+Plan selection is recalculated locally. Guidance is a request to the agent,
+not proof it followed the instructions.
+
 ## Inspect a running project
 
 ```bash

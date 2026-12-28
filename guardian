@@ -5,6 +5,9 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 
 case "${1:-}" in
+  dashboard)
+    shift
+    PYTHONPATH="${ROOT_DIR}/src" exec python3 -m task_guardian.dashboard "$@" ;;
   monitor)
     shift
     PYTHONPATH="${ROOT_DIR}/src" exec python3 -m task_guardian.monitor "$@" ;;

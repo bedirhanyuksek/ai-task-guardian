@@ -41,7 +41,9 @@ def sessions(root, directory, now):
             continue
         row = dict(session=path.name[:8], agent=agent, at=at, stale=stale,
                    values=values, minutes=state.get("minutes", {}), mode=mode, plan="waiting" if state.get("planning_intro") else "none",
-                   tasks=[], deferred=[], last=state.get("last_success"))
+                   tasks=[], deferred=[], last=state.get("last_success"),
+                   samples=state.get("samples", []), guidance=state.get("last_guidance"),
+                   resets=state.get("resets", {}))
         if manual.is_file():
             plan = manual
         if plan.is_file():

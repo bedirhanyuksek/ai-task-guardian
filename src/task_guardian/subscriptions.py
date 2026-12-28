@@ -278,6 +278,10 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
         if values:
             state["last_success"] = {"at": now, "values": values}
         state.update(at=now, values=values)
+        samples = state.get("samples", [])
+        if not samples or now - samples[-1][0] >= 30 or samples[-1][1] != values:
+            samples.append([now, values])
+            state["samples"] = samples[-240:]
         save(path, state)
         age = 0
     state.setdefault("epoch", state.get("at"))
@@ -320,6 +324,7 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
             save(path, state)
         return {}
     message = " ".join(messages)
+    state["last_guidance"] = {"at": now, "message": message}
     save(path, state)
     if agent == "antigravity":
         return {"injectSteps": [{"systemMessage": {"systemMessage": message}}]}

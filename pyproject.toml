@@ -35,3 +35,6 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-v"
+
+[tool.setuptools.package-data]
+task_guardian = ["dashboard.html"]
