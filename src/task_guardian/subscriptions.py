@@ -141,6 +141,16 @@ def project_key(root):
     return hashlib.sha256(str(root.resolve()).encode()).hexdigest()
 
 
+def limited_enabled(root, agent):
+    if agent not in AGENTS:
+        return False
+    entry = Path.home() / ".guardian/projects" / f"{project_key(root)}.{agent}.json"
+    try:
+        return json.loads(entry.read_text()).get("limited") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def cache_path(directory, agent, session):
     return directory / hashlib.sha256(f"{agent}:{session}".encode()).hexdigest()
 
@@ -194,6 +204,17 @@ def observe_progress(history, steps, state, values):
     return changed
 
 
+def session_plan(root, steps, values, previous, state, history):
+    """Do not spend one cached low-quota reading on successive outcomes."""
+    plan = project_plan(root, steps, values, previous, history=history,
+                        allow_limited=state.get("allow_limited", False))
+    prior = state.get("limited_bundle", {})
+    if (plan["mode"] == "limited" and prior.get("at") == state.get("at")
+            and not set(plan["selected"]).issubset(prior.get("steps", []))):
+        plan.update(mode="refresh", deferred=plan["selected"] + plan["deferred"], selected=[])
+    return plan
+
+
 def plan_message(path, values, previous, state, history):
     if not path.is_file():
         state.pop("observing", None)
@@ -202,12 +223,12 @@ def plan_message(path, values, previous, state, history):
         return ""
     try:
         data = json.loads(path.read_text())
-        plan = project_plan(history.root, data["steps"], values, previous, history=history)
+        plan = session_plan(history.root, data["steps"], values, previous, state, history)
         if plan["mode"] == "verification":
             if plan["reason"] != "sync":
                 state.pop("observing", None)
         elif observe_progress(history, data["steps"], state, values):
-            plan = project_plan(history.root, data["steps"], values, previous, history=history)
+            plan = session_plan(history.root, data["steps"], values, previous, state, history)
         mode = plan["mode"]
         if mode == "verification":
             reason = {"missing": "Include this milestone ID in the plan.",
@@ -227,6 +248,13 @@ def plan_message(path, values, previous, state, history):
             message = "Guardian: no new edits. Verify locally and report gaps now."
         elif mode == "finish":
             message = "Guardian: pause the planned backlog. Verify current work."
+        elif mode == "refresh":
+            message = "Guardian: wait for a fresh quota reading before starting another outcome."
+        elif mode == "limited":
+            steps = plan["selected"]
+            state["limited_bundle"] = {"at": state["at"], "steps": steps}
+            message = (f"Guardian [limited] next: {steps[0]}. Only this tested outcome: "
+                       f"{steps[-1]}. Set in_progress before work, completed after checks. Stop there.")
         elif mode == "complete":
             message = "Guardian: plan exhausted. Verify the delivery."
         else:
@@ -307,16 +335,32 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
     # Silence is the default. Missing telemetry cannot lift a previous limit.
     sent = state.get("sent", "normal")
     messages = []
+    was_enabled = state.get("allow_limited", False)
+    state["allow_limited"] = limited_enabled(root, agent)
     observing = state.get("observing")
+    limited = state.get("limited_bundle")
     manual = root / ".guardian" / "subscription-plan.json"
     plan_path = manual
+    low_intro = False
     if auto_plan and not manual.exists():
         relative = Path(".guardian") / "plans" / (path.name[:20] + ".json")
         plan_path = root / relative
+        can_plan = mode != "close" and (
+            mode != "finish" or (state["allow_limited"] and
+                                 min(capacity(values, state.get("previous", {})).values()) >= 2))
         if (not state.get("planning_intro") and not plan_path.exists()
-                and mode not in ("finish", "close")
+                and can_plan
                 and event in ("UserPromptSubmit", "SessionStart", "PreInvocation")):
-            intro = planning_instruction(relative)
+            if mode == "finish":
+                low_intro = True
+                intro = (f"Guardian: Low quota. Finish active work first. For new implementation "
+                         f"write a local plan at {relative}. "
+                         'JSON {"steps":[{"step_id":"fix","quota_cost":{"*":2},"deliverable":true}]}. '
+                         "Use real IDs and conservative percentage points including tests. "
+                         "Link dependencies, defer remaining scope. Wait for selection before edits. "
+                         "Never commit the plan. Skip questions.")
+            else:
+                intro = planning_instruction(relative)
             names = milestone_names(root)
             if names:
                 intro += (" Include these ordered acceptance step_ids: " + ", ".join(names)
@@ -335,11 +379,12 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
     if mode != "unknown" and sent != mode:
         if mode == "normal":
             advice = "Quota recovered. Resume the requested plan."
-        if not notice and not (mode == "normal" and state.get("plan_message")):
+        if not notice and not low_intro and not (mode == "normal" and state.get("plan_message")):
             messages.append(f"Guardian [{mode}] {advice}")
         state["sent"] = mode
     if not messages:
-        if state.get("sent", "normal") != sent or state.get("observing") != observing:
+        if (state.get("sent", "normal") != sent or state.get("observing") != observing
+                or state.get("limited_bundle") != limited or state["allow_limited"] != was_enabled):
             save(path, state)
         return {}
     message = " ".join(messages)

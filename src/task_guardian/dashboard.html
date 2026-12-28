@@ -76,7 +76,7 @@ footer{border-top:1px solid var(--line);padding-top:16px}
 <script>
 const el=id=>document.getElementById(id), set=(id,v)=>el(id).textContent=v
 const colors=['#237455','#536998','#a86233']
-const labels={verification:'Doğrulama bekleniyor',full:'Tam kapsam',partial:'Kısmi teslim',core:'Temel kapsam',blocked:'İş beklemede',unknown:'Kota belirsiz',finish:'Tamamlama',close:'Kapanış',complete:'Plan tamamlandı',invalid:'Plan okunamadı',none:'Plan yok',waiting:'Plan bekleniyor',normal:'Normal',narrow:'Kapsam daraltılıyor',in_progress:'Devam ediyor',completed:'Tamamlandı',pending:'Bekliyor',deferred:'Ertelendi'}
+const labels={refresh:'Yeni ölçüm bekleniyor',limited:'Tek teslim',verification:'Doğrulama bekleniyor',full:'Tam kapsam',partial:'Kısmi teslim',core:'Temel kapsam',blocked:'İş beklemede',unknown:'Kota belirsiz',finish:'Tamamlama',close:'Kapanış',complete:'Plan tamamlandı',invalid:'Plan okunamadı',none:'Plan yok',waiting:'Plan bekleniyor',normal:'Normal',narrow:'Kapsam daraltılıyor',in_progress:'Devam ediyor',completed:'Tamamlandı',pending:'Bekliyor',deferred:'Ertelendi'}
 const clock=t=>new Date(t*1000).toLocaleTimeString('tr-TR')
 const date=t=>new Date(t*1000).toLocaleString('tr-TR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
 const pretty=id=>id.replace(/[-_]+/g,' ').replace(/^./,c=>c.toUpperCase()).replace(/\b(apk|api|ui|csv)\b/gi,m=>m.toUpperCase())

@@ -33,7 +33,9 @@ The first eligible session or prompt event gives the agent a short plan
 schema and a path under `.guardian/plans/` based on its hashed session ID.
 The instruction asks it to skip questions and single edits. It still costs
 context once per session, and agent-written files and checks consume normal
-usage. Guardian skips this introduction while finishing or closing work.
+usage. With the experimental `--limited` option and two to ten points after reserves, Guardian can send a
+short low-quota planning instruction instead, including for a single edit.
+It skips planning below two usable points or while closing work.
 A manual `.guardian/subscription-plan.json` takes precedence across sessions.
 
 For a smoke test ask the agent to build a task list with persistent storage,
@@ -107,10 +109,25 @@ files to clear history. The hooks don't save prompts or model responses.
 Each observed window reserves the larger of five percentage points or twice
 its latest observed drop. The smallest resulting margin selects a strategy.
 Above 30 points, prioritize dependencies. At 30 or below, narrow to a usable
-increment. At 10 or below, finish and test the current unit. With at most 5
+increment. At 10 or below, finish and test the current unit unless a structured plan
+qualifies for one limited outcome with explicit opt-in. With at most 5
 raw points remaining, verify and report immediately. Without a plan, unknown quota sends no guidance and never clears a previous restriction.
 A return to normal sends one short recovery message. These are heuristics. Window percentages have
 different denominators and cannot predict the cost of a particular task.
+
+## Experimental low-quota selection
+
+To allow a small tested outcome at low quota, install with
+`./guardian install codex --auto-plan --limited --project /path/to/app`.
+Repeat the same install without `--limited` to disable it. This preference
+lives in the local project registry per agent. Keep the other install flags
+unchanged to preserve hook commands. Check with `./guardian doctor`.
+For a one-off preview add `--limited` to `./guardian plan`. Previews and
+MCP default to the conservative policy. The option needs a structured plan.
+
+Underestimated costs or parallel consumption can interrupt even a small
+outcome. In the [extreme replay](QUOTA_EXPERIMENT.md), interruptions increased.
+Avoid enabling this policy when estimates are unreliable.
 
 ## Optional structured plans
 
@@ -140,6 +157,13 @@ each new kind of work. Guardian never converts tokens into percentages.
   result together with its prerequisites. Guardian checks the whole bundle
   before starting. Deferred requirements stay outstanding.
 - **blocked** means no viable selection. Review estimates and required scope.
+- **limited** selects at most one required deliverable in file order, including
+  all unfinished dependencies. In each window the estimate must fit the usual
+  margin and three times the estimate plus one point must fit the raw balance.
+  With 8 points left and no recent drop, a two-point outcome fits, a three-point
+  outcome does not. This is a stress assumption, not a prediction. Active work
+  takes priority. The session hook waits for a new reading (**refresh**) before
+  recommending another bundle. The standalone preview has no session state.
 - **finish** allows only a current unit. **close** recommends verification now.
 - **unknown** means there is no reading. **complete** follows declared statuses.
 

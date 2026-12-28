@@ -94,3 +94,74 @@ def test_partial_requires_a_whole_usable_milestone():
     assert select(steps, {"weekly": 20})["selected"] == ["list"]
     steps[1]["status"] = "completed"
     assert select(steps, {"weekly": 20})["mode"] == "blocked"
+
+
+def limited_plan(steps, current, previous=None, **kwargs):
+    return select(steps, current, previous, allow_limited=True, **kwargs)
+
+
+def test_limited_admits_one_whole_outcome_and_respects_both_windows():
+    steps = [
+        {"step_id": "large", "quota_cost": {"*": 3}, "deliverable": True},
+        {"step_id": "base", "quota_cost": {"*": 1}},
+        {"step_id": "small", "quota_cost": {"*": 1}, "deliverable": True, "dependencies": ["base"]},
+        {"step_id": "another", "quota_cost": {"*": 1}, "deliverable": True},
+    ]
+    for remaining in ({"primary": 8, "weekly": 70}, {"primary": 70, "weekly": 8}):
+        assert select(steps, remaining)["mode"] == "finish"
+        result = limited_plan(steps, remaining)
+        assert result["mode"] == "limited"
+        assert result["selected"] == ["base", "small"]
+        assert result["deferred"] == ["large", "another"]
+    assert limited_plan(steps, {"weekly": 5})["mode"] == "close"
+    assert limited_plan(steps, {"weekly": 8}, {"weekly": 14})["mode"] == "finish"
+    assert limited_plan(steps[:2], {"weekly": 8})["selected"] == []
+    steps[0]["status"] = "in_progress"
+    assert limited_plan(steps, {"weekly": 8})["selected"] == ["large"]
+    assert limited_plan(steps, {"weekly": 8})["mode"] == "finish"
+
+
+def test_limited_never_guesses_missing_costs_or_ignores_history():
+    from unittest.mock import Mock
+
+    step = {"step_id": "x", "deliverable": True}
+    quota = {"weekly": 8}
+    assert not limited_plan([step], quota)["selected"]
+    step["quota_cost"] = {"*": 1}
+    assert not limited_plan([dict(step, optional=True)], quota)["selected"]
+    history = Mock()
+    history.estimates.return_value = {"x": {"points": {"weekly": 4}}}
+    assert not limited_plan([step], quota, history=history)["selected"]
+
+
+def test_low_auto_plan_and_one_delivery_per_cached_reading(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    from task_guardian.monitor import display
+
+    poll = Mock(return_value={"rateLimits": {"primary": {"usedPercent": 92}}})
+    monkeypatch.setattr(hooks, "read_live", poll)
+    cache = tmp_path / "cache"
+    payload = {"session_id": "trial", "cwd": str(tmp_path)}
+
+    def fire(t, event="PostToolUse"):
+        return hooks.handle("codex", event, payload, cache, t, auto_plan=True)
+
+    from task_guardian.hook_setup import register
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    register(tmp_path, "codex", "install", limited=True)
+    intro = str(fire(100, "UserPromptSubmit"))
+    assert "Low quota" in intro and "[finish]" not in intro
+    path = tmp_path / ".guardian/plans" / (hooks.cache_path(cache, "codex", "trial").name[:20] + ".json")
+    path.parent.mkdir(parents=True)
+    steps = [{"step_id": key, "deliverable": True, "quota_cost": {"*": 2}} for key in ("a", "b")]
+    path.write_text(json.dumps({"steps": steps}))
+    assert "[limited] next: a" in str(fire(101))
+    assert fire(102) == {}
+    steps[0]["status"] = "completed"
+    path.write_text(json.dumps({"steps": steps}))
+    assert "fresh quota" in str(fire(103))
+    assert "Plan: refresh" in display(tmp_path, cache, 103)
+    assert fire(104) == {}
+    poll.assert_called_once()
+    assert "[limited] next: b" in str(fire(131))
+    assert poll.call_count == 2

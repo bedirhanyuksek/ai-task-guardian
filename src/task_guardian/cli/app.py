@@ -59,6 +59,7 @@ def subscription_setup(
     project: Path = typer.Option(Path.cwd(), "--project"),
     dry_run: bool = typer.Option(False, "--dry-run"),
     auto_plan: bool = typer.Option(False, "--auto-plan"),
+    limited: bool = typer.Option(False, "--limited"),
 ) -> None:
     from task_guardian.hook_setup import main
 
@@ -67,6 +68,8 @@ def subscription_setup(
         args.append("--dry-run")
     if auto_plan:
         args.append("--auto-plan")
+    if limited:
+        args.append("--limited")
     raise typer.Exit(main(args))
 
 

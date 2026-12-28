@@ -76,3 +76,23 @@ def test_only_trust_exact_project_commands(tmp_path, monkeypatch):
     assert "1/2" in setup.codex_review(tmp_path, spec)
     items[0]["command"] = "other"
     assert "unconfirmed" in setup.codex_review(tmp_path, spec)
+
+
+def test_limited_mode_is_private_and_opt_in(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(setup.shutil, "which", lambda _: "/bin/client")
+    monkeypatch.setattr(setup.Path, "home", lambda: tmp_path / "home")
+    options = ["codex", "--project", str(tmp_path), "--auto-plan"]
+    assert setup.main(["install", *options]) == 0
+    path = tmp_path / setup.TARGETS["codex"][0]
+    original = path.read_bytes()
+    assert setup.main(["install", *options, "--limited", "--dry-run"]) == 0
+    assert not setup.limited_enabled(tmp_path, "codex")
+    assert setup.main(["install", *options, "--limited"]) == 0
+    assert setup.limited_enabled(tmp_path, "codex")
+    assert not setup.limited_enabled(tmp_path, "claude")
+    assert path.read_bytes() == original
+    capsys.readouterr()
+    assert setup.main(["doctor", "codex", "--project", str(tmp_path), "--dry-run"]) == 0
+    assert "experimental limited" in capsys.readouterr().out
+    assert setup.main(["install", *options]) == 0
+    assert not setup.limited_enabled(tmp_path, "codex")

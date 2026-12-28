@@ -8,12 +8,15 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from task_guardian.quota_plan import select
 
-POLICIES = ("initial", "live", "guardian", "trial", "buffered")
+POLICIES = ("initial", "live", "guardian", "limited", "trial", "buffered")
 # Each task delivers one independent, equally weighted result, including its test.
 TASKS = (("small", 4, 2), ("medium", 8, 4), ("large", 12, 6))
 
 
-def scenarios(stress=False):
+def scenarios(stress=False, extreme=False):
+    if extreme:
+        return product(permutations(TASKS), (7, 11, 14, 19, 30), (8, 14, 55),
+                       (1.1, 1.8, 3.5, 4), (0, 9))
     if stress:
         return product(permutations(TASKS), (10, 17, 27, 43), (9, 25),
                        (1.25, 1.75, 2.25), (0, 7))
@@ -32,8 +35,8 @@ def replay(policy, order, primary, weekly, factor, peer, overhead=0):
     interrupted = None
     spent = dict.fromkeys(current, 0)
     while pending:
-        if policy == "guardian":
-            plan = select(pending, current, previous)
+        if policy in ("guardian", "limited"):
+            plan = select(pending, current, previous, allow_limited=policy == "limited")
             if not plan["selected"]:
                 break
             step = next(s for s in pending if s["step_id"] == plan["selected"][0])
@@ -76,12 +79,12 @@ def replay(policy, order, primary, weekly, factor, peer, overhead=0):
             "remaining": current}
 
 
-def compare(extra=0, stress=False):
+def compare(extra=0, stress=False, extreme=False):
     groups = {}
-    for case in scenarios(stress):
+    for case in scenarios(stress, extreme):
         group = "peer" if case[-1] else "solo"
         for policy in POLICIES:
-            result = replay(policy, *case, overhead=extra if policy in ("guardian", "trial", "buffered") else 0)
+            result = replay(policy, *case, overhead=extra if policy in ("guardian", "limited", "trial", "buffered") else 0)
             for scope in (group, "all"):
                 stats = groups.setdefault(scope, {}).setdefault(policy, dict(
                     runs=0, full=0, completed=0, exhausted=0, interrupted=0, idle=0, primary=0, secondary=0))
@@ -99,9 +102,11 @@ def compare(extra=0, stress=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--stress", action="store_true", help="Use different budgets and cost errors")
+    grids = parser.add_mutually_exclusive_group()
+    grids.add_argument("--extreme", action="store_true", help="Test up to fourfold cost errors")
+    grids.add_argument("--stress", action="store_true", help="Use different budgets and cost errors")
     args = parser.parse_args()
-    reports = {str(extra): compare(extra, args.stress) for extra in (0, 0.25)}
+    reports = {str(extra): compare(extra, args.stress, args.extreme) for extra in (0, 0.25)}
     if args.json:
         print(json.dumps(reports))
     else:

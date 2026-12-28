@@ -20,7 +20,7 @@ def capacity(current, previous):
             for key, value in current.items()}
 
 
-def select(steps, current, previous=None, *, history=None):
+def select(steps, current, previous=None, *, history=None, allow_limited=False):
     """Include required work and its prerequisites first, then optional bundles in order."""
     if not isinstance(steps, list) or not steps:
         raise ValueError("Expected a non-empty steps array")
@@ -71,9 +71,14 @@ def select(steps, current, previous=None, *, history=None):
         return result("unknown")
     if min(current.values()) <= 5:
         return result("close")
-    if min(available.values()) <= 10:
+    limited = min(available.values()) <= 10
+    if limited and not allow_limited:
         selected.extend(active)
         return result("finish")
+    if limited:
+        # Keep the ordinary reserve AND stress the whole bundle at triple
+        # its estimate plus one point for measurement error in every window.
+        available = {w: min(left, (current[w] - 1) / 3) for w, left in available.items()}
 
     def bundle(keys):
         needed = set(keys)
@@ -108,6 +113,21 @@ def select(steps, current, previous=None, *, history=None):
         selected.extend(group)
         return True
 
+    if limited:
+        for key in pending:
+            if tasks[key].get("optional") or not tasks[key].get("deliverable"):
+                continue
+            group = bundle([key])
+            if active and active[0] not in group:
+                continue
+            if include([key]):
+                if active:
+                    selected.remove(active[0])
+                    selected.insert(0, active[0])
+                return result("limited")
+        selected.extend(active)
+        return result("finish")
+
     if active and not include(active):
         selected.extend(active)
         return result("finish")
@@ -140,7 +160,7 @@ def select(steps, current, previous=None, *, history=None):
     return result("full" if len(selected) == len(pending) else "core")
 
 
-def project_plan(root, steps, current, previous=None, *, history=None):
+def project_plan(root, steps, current, previous=None, *, history=None, allow_limited=False):
     """Limit protected plans to the next acceptance check and its prerequisites."""
     if __package__:
         from .protected import accepted_milestones, milestone_names
@@ -149,7 +169,7 @@ def project_plan(root, steps, current, previous=None, *, history=None):
 
     names = milestone_names(root)
     if not names:
-        return select(steps, current, previous, history=history)
+        return select(steps, current, previous, history=history, allow_limited=allow_limited)
     # Validate the entire graph before limiting the scope.
     select(steps, {})
     tasks = {s["step_id"]: s for s in steps}
@@ -168,7 +188,7 @@ def project_plan(root, steps, current, previous=None, *, history=None):
 
     target = next((name for name in names if tasks[name].get("status") != "completed"), None)
     if not target:
-        return dict(select(steps, current, previous, history=history), verified=passed)
+        return dict(select(steps, current, previous, history=history, allow_limited=allow_limited), verified=passed)
     if target in passed:
         return pause(target, "sync")
     required = set()
@@ -186,7 +206,7 @@ def project_plan(root, steps, current, previous=None, *, history=None):
     # Do not treat a helper as a smaller deliverable than the tested outcome.
     scope = [dict(s, optional=False, deliverable=s["step_id"] == target)
              for s in steps if s["step_id"] in required]
-    result = select(scope, current, previous, history=history)
+    result = select(scope, current, previous, history=history, allow_limited=allow_limited)
     waiting = [s["step_id"] for s in steps if s["step_id"] not in required
                and s.get("status") != "completed"]
     result["deferred"].extend(waiting)
@@ -221,7 +241,7 @@ def main():
             current = json.loads(args.remaining)
         agent = args.agent or args.history_agent
         history = History(args.project, agent) if agent else None
-        print(json.dumps(project_plan(args.project.resolve(), data["steps"], current, history=history), indent=2))
+        print(json.dumps(project_plan(args.project.resolve(), data["steps"], current, history=history, allow_limited=args.limited), indent=2))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
 

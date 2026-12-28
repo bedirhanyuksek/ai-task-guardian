@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import sys
 
-from .subscriptions import codex_read, configuration, save, project_key
+from .subscriptions import codex_read, configuration, save, project_key, limited_enabled
 
 TARGETS = {
     "codex": (".codex/hooks.json", "codex"),
@@ -126,12 +126,12 @@ def manage(root, agent, action, dry_run, auto_plan=False):
     return f"{'would ' if dry_run else ''}{action} {path}"
 
 
-def register(root, agent, action):
+def register(root, agent, action, *, limited=False):
     """Keep one private local entry per installed project and client."""
     directory = Path.home() / ".guardian" / "projects"
     entry = directory / f"{project_key(root)}.{agent}.json"
     if action == "install":
-        save(entry, {"root": str(root), "agent": agent})
+        save(entry, {"root": str(root), "agent": agent, "limited": limited})
     elif action == "uninstall":
         entry.unlink(missing_ok=True)
 
@@ -143,7 +143,10 @@ def main(argv=None):
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--auto-plan", action="store_true", help="Ask the existing agent to plan multi-step work")
+    parser.add_argument("--limited", action="store_true", help="Experimentally allow one low-quota deliverable")
     args = parser.parse_args(argv)
+    if args.limited and args.action != "install":
+        parser.error("--limited is an install option")
     root = args.project.resolve()
     if not root.is_dir():
         parser.error("choose an existing project directory")
@@ -159,10 +162,13 @@ def main(argv=None):
         try:
             result = manage(root, agent, args.action, args.dry_run, args.auto_plan)
             if not args.dry_run and args.action != "doctor":
-                register(root, agent, args.action)
+                register(root, agent, args.action, limited=args.limited)
             changed |= result != "unchanged"
             if agent == "codex" and args.action == "install" and not args.dry_run and result != "unchanged":
                 print("Codex: review the two Guardian hooks via Review hooks or /hooks. Run guardian doctor to check trust.")
+            if (args.action == "install" and args.limited) or (
+                    args.action == "doctor" and limited_enabled(root, agent)):
+                result += " (experimental limited mode)"
             print(f"{agent}: {result}")
         except (OSError, ValueError) as error:
             failed = True

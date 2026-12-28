@@ -7,8 +7,7 @@ import re
 import sys
 import time
 
-from .subscriptions import CACHE_SECONDS, strategy, project_key
-from .quota_plan import project_plan
+from .subscriptions import CACHE_SECONDS, strategy, project_key, session_plan
 from .cost_history import History
 
 
@@ -53,7 +52,9 @@ def sessions(root, directory, now, *, audit=False):
             try:
                 steps = json.loads(plan.read_text())["steps"]
                 history = History(root, agent, directory) if agent != "unknown" else None
-                result = project_plan(root, steps, values, previous, history=history)
+                result = session_plan(root, steps, values, previous, state, history)
+                if result["mode"] in ("limited", "refresh"):
+                    row["mode"] = result["mode"]
                 if "verified" in result:
                     row.update(verified=result["verified"], milestone=result.get("milestone"),
                                reason=result.get("reason"))

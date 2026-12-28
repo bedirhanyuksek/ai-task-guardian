@@ -30,7 +30,7 @@ def test_exact_boundary_and_hidden_overhead(monkeypatch):
     assert replay(*args, overhead=0.25)["interrupted"] == "unit"
 
 
-@pytest.mark.parametrize("flags,count", [([], 720), (["--stress"], 288)])
+@pytest.mark.parametrize("flags,count", [([], 720), (["--stress"], 288), (["--extreme"], 720)])
 def test_comparison_uses_matched_cases(tmp_path, flags, count):
     results = json.loads(subprocess.check_output(
         [sys.executable, "-I", "-S", SCRIPT, "--json", *flags], cwd=tmp_path, text=True))
