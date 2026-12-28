@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+
+case "${1:-}" in
+  protect|verify|verified|deliver)
+    exec python3 "${ROOT_DIR}/src/task_guardian/protected.py" "$@" ;;
+  install|uninstall|doctor)
+    PYTHONPATH="${ROOT_DIR}/src" exec python3 -m task_guardian.hook_setup "$@" ;;
+esac
+
+export PYTHONPATH="${ROOT_DIR}/src${PYTHONPATH:+:${PYTHONPATH}}"
+exec python3 -c "from task_guardian.cli.app import app; app()" "$@"

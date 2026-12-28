@@ -1,0 +1,104 @@
+# AI Task Guardian
+
+**Adaptive AI Execution & Intelligent Task Completion Engine**
+
+> *Plan around usage limits and finish working increments.*
+
+## Protect a working version (experimental)
+
+Run from this checkout with Python 3.11+ and Git on macOS or Linux.
+Use a trusted project with an existing commit and a local acceptance test.
+Replace the check and path with your own. Omit `--agent codex` to use Git
+verification without any subscription hooks, or select `claude` or `antigravity`.
+
+```bash
+./guardian protect --project /path/to/app --check "python3 -m pytest" --agent codex
+```
+
+Open **/path/to/app-guardian** in your agent. Work in small, usable commits.
+The original stays untouched. Each commit triggers a local check in a fresh
+export. The last passing revision survives unfinished edits, failed checks,
+and abrupt session stops. Inspect or deliver it into a new directory with
+
+```bash
+./guardian verified --project /path/to/app-guardian
+./guardian deliver --project /path/to/app-guardian --output /path/to/app-ready
+```
+
+[Protected workflow and limitations](docs/PROTECTED.md)
+
+## Quick start · Subscription hooks (experimental)
+
+On macOS or Linux with Python 3.11+, run this from a trusted checkout.
+No pip install, MCP setup, or API key is required for hooks.
+
+```bash
+./guardian install --project /path/to/your/project
+```
+
+Start a new session in the target project and review the hook permissions.
+Omit `--project` for the current directory. Use `./guardian doctor` to check
+the current project or `./guardian uninstall` to remove its handlers.
+For one client, use e.g. `./guardian install codex`. Add `--dry-run` to preview.
+
+Guardian makes no model calls. Outside protected mode it stays silent at normal quota and sends short
+instructions when the strategy changes. Those instructions can consume context
+and affect the work the agent does. Net subscription savings are unmeasured.
+
+
+[Set up the subscription hooks](docs/SUBSCRIPTIONS.md) for Codex, Claude Code
+or Antigravity. They send adaptive planning guidance to the agent. Live quota
+reading has been checked with Codex. Claude Code and Antigravity have fixture
+tests only. No client hooks are installed by the MCP setup command.
+Completion is not guaranteed.
+
+AI Task Guardian is an open-source execution management engine designed to prevent AI coding agents and LLM workflows from leaving tasks half-finished when token, context, or rate limits tighten.
+
+## Key Features
+
+- **Adaptive Execution Engine**: Dynamically transitions across `normal`, `resource_optimization`, `completion_priority`, and `safe_shutdown` modes using budget runway, context window pressure, rate-limit headroom, and failure anomaly signals—with hysteresis and monotonic narrowing.
+- **Honest Resource Telemetry**: Strictly separates `exact`, `header_derived`, `estimated`, and `unknown` quota telemetry. Never fabricates unknown provider quotas and always reserves an untouched **Shutdown Reserve**.
+- **Atomic Smart Checkpointing**: Persists full project state (steps, modified files, Git diff patches, test results, technical decisions, resume instructions) using temp-file + `fsync` + `os.replace`, SHA-256 checksums, and SQLite WAL indexing.
+- **Corruption-Resilient Recovery**: Automatically detects tampered or truncated checkpoints and falls back to the latest valid checkpoint.
+- **Verification Gate**: Refuses to mark any verification-required step as `completed` if tests or builds fail.
+- **Modular Provider Adapters**: Includes `MockProvider` (offline simulation/testing), `AnthropicProvider`, and `OpenAIProvider` with explicit capability declarations.
+- **Typer CLI & MCP Server**: `guardian init`, `run`, `status`, `checkpoint`, `resume`, `report`, `demo`, `mcp`, and `mcp-config`.
+
+## Optional CLI demo
+
+After installing the dependencies, run the offline demo:
+
+```bash
+cd ai-task-guardian
+./guardian demo --budget 12000
+```
+
+Simulate a custom plan and resume with the mock provider:
+
+```bash
+./guardian run --plan examples/sample_plan.json --budget 8500
+./guardian resume --execute --budget 25000
+```
+
+Optional editable install (exposes global `guardian` and `guardian-mcp` commands):
+
+```bash
+python3 -m pip install -e ".[dev]"
+pytest
+```
+
+## Optional MCP integration
+
+`./guardian setup` automatically detects and registers `ai-task-guardian` in Antigravity, Cursor, Claude Code, or Claude Desktop. You can also run:
+
+```bash
+./guardian install-mcp
+```
+
+## Architecture
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full system architecture, adaptive mode rules, and data models.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

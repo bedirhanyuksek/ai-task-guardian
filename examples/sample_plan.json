@@ -1,0 +1,23 @@
+{
+  "task_id": "guardian_sample_task",
+  "task_description": "Sample multi-step workflow demonstrating adaptive execution and safe shutdown",
+  "steps": [
+    {
+      "step_id": "step_1",
+      "title": "Inspect project structure and config",
+      "estimated_tokens": 3000
+    },
+    {
+      "step_id": "step_2",
+      "title": "Implement core feature updates",
+      "dependencies": ["step_1"],
+      "estimated_tokens": 3000
+    },
+    {
+      "step_id": "step_3",
+      "title": "Run verification suite and finalize",
+      "dependencies": ["step_2"],
+      "estimated_tokens": 3000
+    }
+  ]
+}

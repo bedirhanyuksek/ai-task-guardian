@@ -1,0 +1,117 @@
+"""Project-local subscription hook setup, independent of the optional CLI stack."""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import sys
+
+from .subscriptions import configuration, save
+
+TARGETS = {
+    "codex": (".codex/hooks.json", "codex"),
+    "claude": (".claude/settings.local.json", "claude"),
+    "antigravity": (".agents/hooks.json", "agy"),
+}
+
+
+def edit(data, agent, remove):
+    """Merge exact handlers only. Refuse to take over a custom status line."""
+    spec = configuration(agent)
+    if not isinstance(data, dict):
+        raise ValueError("expected a JSON object")
+    if agent == "antigravity":
+        if data.get("guardian") == spec["guardian"]:
+            if remove:
+                del data["guardian"]
+            return True
+        if "guardian" in data:
+            raise ValueError("existing guardian entry differs; review manually")
+        if not remove:
+            data.update(spec)
+        return False
+
+    complete = True
+    if "statusLine" in spec:
+        if data.get("statusLine") == spec["statusLine"]:
+            if remove:
+                del data["statusLine"]
+        else:
+            complete = False
+            if not remove:
+                if "statusLine" in data:
+                    raise ValueError("custom statusLine preserved; see docs/SUBSCRIPTIONS.md")
+                data["statusLine"] = spec["statusLine"]
+
+    hooks = data.get("hooks", {})
+    if not isinstance(hooks, dict):
+        raise ValueError("expected hooks to be an object")
+    for event, additions in spec["hooks"].items():
+        groups = hooks.get(event, [])
+        if not isinstance(groups, list):
+            raise ValueError(f"expected an array for {event}")
+        for item in additions:
+            if item not in groups:
+                complete = False
+                if not remove:
+                    hooks.setdefault(event, []).append(item)
+            elif remove:
+                groups.remove(item)
+                if not groups:
+                    del hooks[event]
+    if hooks:
+        data["hooks"] = hooks
+    elif remove:
+        data.pop("hooks", None)
+    return complete
+
+
+def manage(root, agent, action, dry_run):
+    relative, binary = TARGETS[agent]
+    path = root / relative
+    if path.is_symlink() or path.parent.is_symlink():
+        raise ValueError("refusing linked configuration path")
+    available = shutil.which(binary)
+    if action == "install" and not available:
+        raise ValueError(f"{binary} missing from PATH; install the signed-in CLI first")
+    data = json.loads(path.read_text()) if path.exists() else {}
+    original = json.dumps(data)
+    installed = edit(data, agent, action == "uninstall")
+    if action == "doctor":
+        return f"{'configured' if installed else 'not configured'}, {available or binary + ' missing from PATH'}"
+    if json.dumps(data) == original:
+        return "unchanged"
+    if not dry_run:
+        save(path, data)
+    return f"{'would ' if dry_run else ''}{action} {path}"
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["install", "doctor", "uninstall"])
+    parser.add_argument("agents", nargs="*", help="codex claude antigravity (default: auto)")
+    parser.add_argument("--project", type=Path, default=Path.cwd())
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+    root = args.project.resolve()
+    if not root.is_dir():
+        parser.error("choose an existing project directory")
+    if set(args.agents) - TARGETS.keys():
+        parser.error("choose codex, claude or antigravity")
+    agents = args.agents or [a for a, (_, binary) in TARGETS.items()
+                             if args.action != "install" or shutil.which(binary)]
+    if not agents:
+        parser.error("no supported CLI found; run ./guardian doctor")
+    failed = False
+    for agent in agents:
+        try:
+            print(f"{agent}: {manage(root, agent, args.action, args.dry_run)}")
+        except (OSError, ValueError) as error:
+            failed = True
+            print(f"{agent}: {error}", file=sys.stderr)
+    if args.action == "install" and not args.dry_run:
+        print("Start a new session and review hook permissions for configured agents.")
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
