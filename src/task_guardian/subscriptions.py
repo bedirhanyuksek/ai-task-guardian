@@ -15,10 +15,12 @@ from threading import Timer
 
 if __package__:
     from .cost_history import History, group_key
-    from .quota_plan import capacity, select
+    from .quota_plan import capacity, project_plan
+    from .protected import milestone_names
 else:
     from cost_history import History, group_key
-    from quota_plan import capacity, select
+    from quota_plan import capacity, project_plan
+    from protected import milestone_names
 
 AGENTS = ("codex", "claude", "antigravity")
 CACHE_SECONDS = 30
@@ -200,11 +202,23 @@ def plan_message(path, values, previous, state, history):
         return ""
     try:
         data = json.loads(path.read_text())
-        plan = select(data["steps"], values, previous, history=history)
-        if observe_progress(history, data["steps"], state, values):
-            plan = select(data["steps"], values, previous, history=history)
+        plan = project_plan(history.root, data["steps"], values, previous, history=history)
+        if plan["mode"] == "verification":
+            if plan["reason"] != "sync":
+                state.pop("observing", None)
+        elif observe_progress(history, data["steps"], state, values):
+            plan = project_plan(history.root, data["steps"], values, previous, history=history)
         mode = plan["mode"]
-        if mode == "blocked" and plan["missing_costs"]:
+        if mode == "verification":
+            reason = {"missing": "Include this milestone ID in the plan.",
+                      "sync": "HEAD passed. Update the plan before continuing.",
+                      "order": "Align prerequisites and active work with the milestone order.",
+                      "unverified": "Current HEAD lacks acceptance. Check guardian verified."}
+            message = (f"Guardian: pause before advancing past {plan['milestone']}. "
+                       + reason[plan["reason"]])
+            if strategy(values, previous)[0] in ("close", "finish", "unknown"):
+                message += " No new work. Report gaps."
+        elif mode == "blocked" and plan["missing_costs"]:
             message = ("Guardian: insufficient history. Supply quota_cost before new work for "
                        + ", ".join(plan["missing_costs"][:5]) + ".")
         elif mode in ("blocked", "unknown"):
@@ -302,7 +316,12 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
         if (not state.get("planning_intro") and not plan_path.exists()
                 and mode not in ("finish", "close")
                 and event in ("UserPromptSubmit", "SessionStart", "PreInvocation")):
-            messages.append(planning_instruction(relative))
+            intro = planning_instruction(relative)
+            names = milestone_names(root)
+            if names:
+                intro += (" Include these ordered acceptance step_ids: " + ", ".join(names)
+                          + ". Link prerequisites. Mark each completed only after HEAD passes its check.")
+            messages.append(intro)
             state["planning_intro"] = True
     notice = plan_message(plan_path, values, state.get("previous", {}), state,
                           History(root, agent, path.parent))

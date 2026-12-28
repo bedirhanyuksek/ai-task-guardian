@@ -136,3 +136,52 @@ def test_bad_milestones_do_not_create_copy(project, checks):
     with pytest.raises(ValueError):
         p.protect(source, work, ["true"], 10, milestones=checks)
     assert not work.exists()
+
+
+def test_plan_requires_acceptance_on_current_commit(project, tmp_path, monkeypatch):
+    import json
+    from unittest.mock import Mock
+    from task_guardian.monitor import display
+    from task_guardian.quota_plan import project_plan
+
+    source, work = project
+    checks = [(name, [sys.executable, "-c", f"assert '{name}' in open('app').read()"])
+              for name in ("record", "replay")]
+    p.protect(source, work, [sys.executable, "test.py"], 10, milestones=checks)
+    cache = tmp_path / "cache"
+    poll = Mock(return_value={"rateLimits": {"primary": {"usedPercent": 20}}})
+    monkeypatch.setattr(sub, "read_live", poll)
+    payload = {"cwd": str(work), "session_id": "trial"}
+    intro = sub.handle("codex", "UserPromptSubmit", payload, cache, 100, auto_plan=True)
+    assert "record, replay" in str(intro)
+    plan = work / ".guardian/subscription-plan.json"
+    plan.parent.mkdir()
+    steps = [{"step_id": "storage", "quota_cost": {"*": 8}, "deliverable": True},
+             {"step_id": "record", "dependencies": ["storage"], "quota_cost": {"*": 9}},
+             {"step_id": "replay", "quota_cost": {"*": 8}}]
+
+    def event():
+        plan.write_text(json.dumps({"steps": steps}))
+        return sub.handle("codex", "PostToolUse", payload, cache, 101, auto_plan=True)
+
+    assert project_plan(work, steps[:-1], {"primary": 80})["reason"] == "missing"
+    assert project_plan(work, steps, {"primary": 21})["selected"] == []
+    assert "Selected: storage, record." in str(event())
+    steps[0]["status"] = steps[1]["status"] = "completed"
+    assert "lacks acceptance" in str(event())
+    assert event() == {}
+    assert "Plan: verification" in display(work, cache, 102)
+    (work / "app").write_text("ok record")
+    assert event() == {}  # An uncommitted change is insufficient.
+    p.git(work, "commit", "-qam", "record")
+    assert "next: replay" in str(event())
+    assert "Accepted at HEAD: record" in display(work, cache, 102)
+    (work / "app").write_text("ok record replay")
+    p.git(work, "commit", "-qam", "replay")
+    assert "HEAD passed" in str(event())
+    steps[2]["status"] = "completed"
+    assert "plan exhausted" in str(event())
+    (work / "app").write_text("ok regression")
+    p.git(work, "commit", "-qam", "regression")
+    assert "lacks acceptance" in str(event())
+    poll.assert_called_once()

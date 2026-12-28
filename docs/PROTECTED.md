@@ -54,6 +54,32 @@ commit, including any unrelated changes. Review the result before sharing.
 Only the configured checks establish acceptance. A plan status by itself
 cannot advance a milestone.
 
+### Use milestones with a subscription plan
+
+Add `--agent codex --auto-plan` to the protect command to include the ordered
+milestone IDs in the initial planning instruction. For a manual subscription
+plan, use those IDs as step IDs and link every required prerequisite.
+For example, the protected copy above could use this local plan:
+
+```json
+{"steps": [
+  {"step_id":"storage", "quota_cost":{"*":8}},
+  {"step_id":"list", "dependencies":["storage"], "quota_cost":{"*":9}},
+  {"step_id":"search", "dependencies":["list"], "quota_cost":{"*":8}}
+]}
+```
+
+The hook and `./guardian plan ... --project /path/to/app-guardian` consider
+only the next milestone and its prerequisites together. Later work waits
+until that milestone is marked completed and its check passed on the current
+commit. A missing ID, inconsistent order, or mismatch between checks and plan
+status pauses recommendations with mode `verification`. Check
+`./guardian monitor --project /path/to/app-guardian` and correct the plan or
+the code. The planner never commits changes or edits status flags. The hook
+is advisory and requires an active client. Git delivery remains independently
+available when the client stops. Use the protected repository root as the
+working directory. The separate MCP task planner does not read these checks.
+
 ## Work in the copy
 
 Open the printed path. Authorize small local commits if appropriate. For each

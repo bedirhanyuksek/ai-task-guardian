@@ -8,7 +8,7 @@ import sys
 import time
 
 from .subscriptions import CACHE_SECONDS, strategy, project_key
-from .quota_plan import select
+from .quota_plan import project_plan
 from .cost_history import History
 
 
@@ -53,7 +53,10 @@ def sessions(root, directory, now, *, audit=False):
             try:
                 steps = json.loads(plan.read_text())["steps"]
                 history = History(root, agent, directory) if agent != "unknown" else None
-                result = select(steps, values, previous, history=history)
+                result = project_plan(root, steps, values, previous, history=history)
+                if "verified" in result:
+                    row.update(verified=result["verified"], milestone=result.get("milestone"),
+                               reason=result.get("reason"))
                 row.update(plan=result["mode"], deferred=result["deferred"] if values and not stale else [],
                            tasks=[(s["step_id"], s.get("status", "pending")) for s in steps])
             except (ValueError, TypeError, KeyError, OSError):
@@ -124,6 +127,10 @@ def display(root, directory, now, *, audit=False):
         done = sum(status == "completed" for _, status in row["tasks"])
         lines.append(f"  Quota mode: {row['mode']}  |  Plan: {row['plan']}  |  "
                      f"Reported done: {done}/{len(row['tasks'])}")
+        if "verified" in row:
+            lines.append("  Accepted at HEAD: " + (", ".join(row["verified"]) or "none"))
+            if row["milestone"]:
+                lines.append(f"  Milestone: {row['milestone']}  |  {row['reason'] or 'target'}")
         if audit:
             lines.extend(audit_lines(row))
             continue

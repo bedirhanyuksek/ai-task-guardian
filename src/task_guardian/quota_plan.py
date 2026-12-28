@@ -140,6 +140,61 @@ def select(steps, current, previous=None, *, history=None):
     return result("full" if len(selected) == len(pending) else "core")
 
 
+def project_plan(root, steps, current, previous=None, *, history=None):
+    """Limit protected plans to the next acceptance check and its prerequisites."""
+    if __package__:
+        from .protected import accepted_milestones, milestone_names
+    else:
+        from protected import accepted_milestones, milestone_names
+
+    names = milestone_names(root)
+    if not names:
+        return select(steps, current, previous, history=history)
+    # Validate the entire graph before limiting the scope.
+    select(steps, {})
+    tasks = {s["step_id"]: s for s in steps}
+    passed = accepted_milestones(root, names)
+
+    def pause(name, reason):
+        return {"mode": "verification", "milestone": name, "reason": reason,
+                "verified": passed, "selected": [], "deferred": list(tasks),
+                "capacity": capacity(current, previous or {}), "learned": {}, "missing_costs": []}
+
+    for name in names:
+        if name not in tasks:
+            return pause(name, "missing")
+        if tasks[name].get("status") == "completed" and name not in passed:
+            return pause(name, "unverified")
+
+    target = next((name for name in names if tasks[name].get("status") != "completed"), None)
+    if not target:
+        return dict(select(steps, current, previous, history=history), verified=passed)
+    if target in passed:
+        return pause(target, "sync")
+    required = set()
+    stack = [target]
+    while stack:
+        key = stack.pop()
+        if key not in required:
+            required.add(key)
+            stack.extend(tasks[key].get("dependencies", []))
+    later = names[names.index(target) + 1:]
+    if required.intersection(later) or any(
+        s.get("status") == "in_progress" and s["step_id"] not in required for s in steps
+    ):
+        return pause(target, "order")
+    # Do not treat a helper as a smaller deliverable than the tested outcome.
+    scope = [dict(s, optional=False, deliverable=s["step_id"] == target)
+             for s in steps if s["step_id"] in required]
+    result = select(scope, current, previous, history=history)
+    waiting = [s["step_id"] for s in steps if s["step_id"] not in required
+               and s.get("status") != "completed"]
+    result["deferred"].extend(waiting)
+    if waiting and result["mode"] == "full":
+        result["mode"] = "partial"
+    return dict(result, milestone=target, verified=passed)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plan", type=Path)
@@ -166,7 +221,7 @@ def main():
             current = json.loads(args.remaining)
         agent = args.agent or args.history_agent
         history = History(args.project, agent) if agent else None
-        print(json.dumps(select(data["steps"], current, history=history), indent=2))
+        print(json.dumps(project_plan(args.project.resolve(), data["steps"], current, history=history), indent=2))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
 

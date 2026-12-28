@@ -125,16 +125,30 @@ def protect(source, target, check, timeout, *, milestones=()):
     verify(target)
 
 
-def delivery_revision(root, milestone=None):
+def milestone_names(root):
     settings = root / ".git/guardian/settings.json"
     checks = json.loads(settings.read_text()).get("milestones", []) if settings.is_file() else []
+    return [name for name, _ in checks]
+
+
+def accepted_milestones(root, names):
+    # Batch ref reads so the number of Git processes stays constant per event.
+    refs = git(root, "for-each-ref", "--format=%(refname) %(objectname)",
+               "refs/guardian/milestones/")
+    commits = dict(line.split() for line in refs.splitlines())
+    head = revision(root, "HEAD")
+    return [name for name in names if head and commits.get(milestone_ref(name)) == head]
+
+
+def delivery_revision(root, milestone=None):
+    names = milestone_names(root)
     if milestone is not None:
-        if milestone not in [name for name, _ in checks]:
+        if milestone not in names:
             raise ValueError("Unknown milestone")
         return revision(root, milestone_ref(milestone))
-    if not checks:
+    if not names:
         return revision(root, VERIFIED)
-    for name, _ in reversed(checks):
+    for name in reversed(names):
         passed = revision(root, milestone_ref(name))
         if passed:
             return passed
