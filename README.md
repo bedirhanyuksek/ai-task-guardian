@@ -28,6 +28,10 @@ costs and recent usage. The example simulates planning only.
 Run `python3 examples/compare_interruptions.py` to compare four scripted Git
 workflows under interruption. [Results and limitations](docs/PROTECTED.md#does-protection-beat-a-careful-prompt).
 
+Compare quota strategies with `python3 examples/compare_quota.py`.
+[Scenario assumptions and results](docs/QUOTA_EXPERIMENT.md) include shared
+account usage, inaccurate estimates and hypothetical planning overhead.
+
 [Help test the alpha](CONTRIBUTING.md) · [Subscription setup](docs/SUBSCRIPTIONS.md) · [Protected mode](docs/PROTECTED.md)
 
 ## Agent-assisted planning (experimental)
