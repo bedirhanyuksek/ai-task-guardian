@@ -1,4 +1,4 @@
-"""Read-only loopback dashboard for one project."""
+"""Read-only loopback dashboard for installed projects."""
 import argparse
 import errno
 from http.client import HTTPConnection, HTTPException
@@ -9,7 +9,35 @@ from pathlib import Path
 import time
 
 from .monitor import sessions
+from .hook_setup import TARGETS
 from .subscriptions import project_key
+
+
+def snapshot(root, directory, now):
+    roots = {}
+    for path in (directory.parent / "projects").glob("*.json"):
+        try:
+            entry = json.loads(path.read_text())
+            folder, agent = Path(entry["root"]), entry["agent"]
+            if root and root != folder:
+                continue
+            if not folder.is_absolute() or not (folder / TARGETS[agent][0]).is_file():
+                continue
+            if path.name != f"{project_key(folder)}.{agent}.json":
+                continue
+            roots.setdefault(folder, []).append(agent)
+        except (ValueError, KeyError, TypeError, OSError):
+            continue
+    if root:
+        roots.setdefault(root, [])
+    projects = []
+    for folder, agents in roots.items():
+        rows = sessions(folder, directory, now)
+        projects.append(dict(id=project_key(folder), name=folder.name, parent=folder.parent.name,
+                             agents=sorted(agents), sessions=rows,
+                             protected=(folder / ".git/guardian/settings.json").is_file()))
+    projects.sort(key=lambda p: (-(p["sessions"][0]["at"] if p["sessions"] else 0), p["name"]))
+    return dict(projects=projects, now=now, guardian_project=project_key(root) if root else "all")
 
 
 def serve(root, port, directory):
@@ -28,9 +56,7 @@ def serve(root, port, directory):
             elif self.path == "/state":
                 mime = "application/json"
                 now = time.time()
-                body = json.dumps(dict(project=root.name, guardian_project=project_key(root), now=now,
-                    protected=(root / ".git/guardian/settings.json").is_file(),
-                    sessions=sessions(root, directory, now)), allow_nan=False).encode()
+                body = json.dumps(snapshot(root, directory, now), allow_nan=False).encode()
             else:
                 self.send_error(404)
                 return
@@ -51,7 +77,7 @@ def same_project(root, port):
     try:
         conn.request("GET", "/state")
         response = conn.getresponse()
-        return response.status == 200 and json.loads(response.read(2_000_000)).get("guardian_project") == project_key(root)
+        return response.status == 200 and json.loads(response.read(2_000_000)).get("guardian_project") == (project_key(root) if root else "all")
     except (HTTPException, OSError, ValueError, AttributeError):
         return False
     finally:
@@ -60,19 +86,20 @@ def same_project(root, port):
 
 def announce(root, port, launch):
     url = f"http://127.0.0.1:{port}/"
-    print(f"Guardian · {root.name} · {url}", flush=True)
+    name = root.name if root else "Projects"
+    print(f"Guardian · {name} · {url}", flush=True)
     if launch and not webbrowser.open(url):
         print("Open the local URL above in your browser.")
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", type=Path, default=Path.cwd())
+    parser.add_argument("--project", type=Path, help="Show only this project")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--open", action="store_true", help="Open in your default browser")
     args = parser.parse_args(argv)
-    root = args.project.resolve()
-    if not root.is_dir() or not 0 <= args.port <= 65535:
+    root = args.project.resolve() if args.project else None
+    if (root and not root.is_dir()) or not 0 <= args.port <= 65535:
         parser.error("Choose an existing directory and a valid port")
     try:
         directory = Path.home() / ".guardian/subscriptions"

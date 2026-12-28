@@ -1,91 +1,146 @@
-<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Guardian · Oturum</title>
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guardian · Projeler</title>
 <style>
-:root{color-scheme:dark;--bg:#0b1018;--card:#121a26;--text:#f1f5fc;--dim:#9daec4;--edge:#263243;--mint:#54e2b4;--blue:#89a9ff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui;font-variant-numeric:tabular-nums}
-main{width:min(1130px,94%);margin:auto;padding:0 10px 40px}
-header,.row,.flex{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.row{justify-content:space-between}
-header{min-height:72px;border-bottom:1px solid var(--edge);padding:14px 0}header b{font-size:18px;letter-spacing:-.6px}
-button,select,summary{cursor:pointer;font:inherit}
-button,select{background:var(--card);border:1px solid var(--edge);color:var(--text);padding:8px 12px;border-radius:9px;font-size:13px}
-button:hover,select:hover{border-color:var(--mint)}
-h1,h2,h3,p{margin:0}h1{font-size:32px;letter-spacing:-1.2px}h2{font-size:17px;letter-spacing:-.4px}h3{font-size:22px;letter-spacing:-.5px;overflow-wrap:anywhere}
-small,footer,p,summary{font-size:13px;color:var(--dim)}.title{margin:24px 0 18px}
-#signal{color:#ffca7d}#signal.ok,.completed i,.green{color:var(--mint)}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:18px;align-items:start}
-section{background:var(--card);border:1px solid var(--edge);border-radius:16px;padding:22px}
-.hero{background:linear-gradient(115deg,#162d33,#131d2b 68%);border-color:#2b454c;margin-bottom:18px}
-.tag{font:600 11px system-ui;letter-spacing:1.6px;color:var(--mint);margin-bottom:5px}
-#mode{color:#bad2dc;margin-top:4px}.ring{width:74px;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:conic-gradient(var(--mint) var(--progress),#324253 0)}
-.ring b{display:grid;place-items:center;width:62px;aspect-ratio:1;border-radius:50%;background:#14202c;font-size:17px}
-#bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:18px;margin:20px 0 24px}
-strong{display:block;font-size:32px;letter-spacing:-1px}.meter{height:6px;background:#2a3749;border-radius:5px;overflow:hidden;margin:6px 0 10px}.meter i{display:block;height:100%}
-.task{padding:13px 9px;border-bottom:1px solid var(--edge);gap:8px}
-.task span{flex:1;overflow-wrap:anywhere}.task em{font:12px system-ui;color:var(--dim)}
-.task i{width:20px;height:20px;border-radius:50%;border:1px solid #42516a;display:grid;place-items:center;font:600 13px system-ui}
-.completed i{background:#1c403b;border:none}.in_progress{background:#1d2d49;border-radius:8px;color:#bfd2ff}.in_progress i{border:2px solid var(--blue)}.in_progress em{color:#bfd2ff}
-#tasks{margin:12px 0 16px}#chart{width:100%;height:130px;display:block;overflow:visible}
-.graph{margin:15px 0 8px 40px;position:relative;background:linear-gradient(var(--edge) 1px,transparent 1px) 0 0/100% 50%;border-bottom:1px solid var(--edge)}
-.axis{position:absolute;left:-39px;top:-8px;height:calc(100% + 16px);display:flex;justify-content:space-between;flex-direction:column;color:var(--dim);font-size:11px}
-details{margin-top:18px;border-top:1px solid var(--edge);padding-top:14px}#note{overflow-wrap:anywhere;margin-top:8px}
-footer{margin:16px 0}#range{display:block;text-align:right}.muted{color:var(--dim)}
-@media(max-width:760px){.grid{grid-template-columns:1fr}section{padding:16px}main{width:100%;padding:0 14px}.title{margin:15px 0}h1{font-size:27px}h3{font-size:19px}header{gap:8px}.flex{gap:8px}#bars{grid-template-columns:1fr 1fr}.task{padding:12px 4px}}
+:root{--ink:#242621;--sub:#6a6c65;--line:#e5e5df;--green:#206c54;--paper:#fffefa;--side:#f5f4ef}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+button,select,summary{font:inherit;color:inherit;cursor:pointer}
+button,select{border:1px solid #dbdcd5;background:transparent;border-radius:6px;padding:6px 10px}
+button:hover,select:hover{background:#eaeae4}
+aside{width:268px;position:fixed;inset:0 auto 0 0;background:var(--side);border-right:1px solid var(--line);padding:26px 16px;display:flex;flex-direction:column;overflow:auto}
+.brand{display:flex;align-items:center;gap:9px;margin:0 10px 35px;font:600 23px Georgia,serif;letter-spacing:-1px}
+h1,h2,p{margin:0}
+h1{font:normal 40px/1.2 Georgia,serif;letter-spacing:-1.3px;overflow-wrap:anywhere}
+h2{font-size:16px;letter-spacing:-.25px}
+small,footer,.muted,summary{color:var(--sub);font-size:13px}
+nav{margin:8px 0 24px}
+nav button{width:100%;text-align:left;display:block;border:0;padding:10px 12px;margin-bottom:3px;overflow-wrap:anywhere}
+nav button[aria-current=true]{background:#e2e8de;color:#214f3e}
+nav small{display:block;font-size:12px;margin-top:3px}
+nav b{font-weight:550}
+aside details{margin-top:auto;padding:15px 10px 0;border-top:1px solid #deded7}
+code{display:block;font-size:12px;background:#e9e8e2;padding:8px;overflow-wrap:anywhere;margin:8px 0}
+main{margin-left:268px;padding:30px clamp(25px,5vw,85px);max-width:1230px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{padding-bottom:15px;border-bottom:1px solid var(--line);font-size:13px}
+.intro{padding:29px 0 22px}
+#summary{margin:10px 0 0;font-size:16px}
+#fresh{color:#845723;font-size:13px;margin-top:6px}
+#fresh.recent,.done{color:var(--green)}
+.quota{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:20px 0}
+#bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(212px,100%),1fr));gap:20px 42px;margin:14px 0 9px}
+strong{font-weight:550;font-size:23px;letter-spacing:-.7px}
+.track{background:#ecece7;height:5px;margin:6px 0 8px;border-radius:2px;overflow:hidden}
+.track div{height:100%;background:var(--green)}
+section{margin:25px 0}
+.task{padding:13px 0;display:flex;gap:13px;align-items:center;border-bottom:1px solid var(--line)}
+.task span{flex:1;overflow-wrap:anywhere}
+.task i{font:12px system-ui;width:17px;height:17px;display:grid;place-items:center;border-radius:50%;border:1px solid #c6c8be}
+.completed i{background:#e0eee5;color:var(--green);border-color:transparent}
+.completed span{color:#686b65}
+.in_progress i{border:4px solid #c9dfd1;background:var(--green)}
+.in_progress span,.in_progress small{color:var(--green);font-weight:600}
+#filter,#refresh{font-size:13px}
+#tasks{margin:10px 0 12px}
+details{margin-top:12px}
+summary{font-weight:500}
+details p{margin-top:10px;overflow-wrap:anywhere}
+svg#chart{display:block;width:100%;height:100px;margin:12px 0;background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 50%;border-bottom:1px solid var(--line)}
+footer{border-top:1px solid var(--line);padding-top:16px}
+#empty{padding:40px 0}
+[hidden]{display:none!important}
+@media(max-width:800px){aside{position:static;width:100%;padding:12px 18px;border:0;border-bottom:1px solid var(--line)}.brand{margin:0 0 10px;font-size:21px}aside details{padding:8px 0 0}nav{display:flex;overflow:auto;margin:4px 0 6px}nav button{width:auto;min-width:165px}main{margin:0;padding:15px 20px}h1{font-size:32px}.intro{padding:20px 0}#bars{grid-template-columns:1fr 1fr;gap:18px}#bars small{font-size:12px}#session{max-width:100%}.quota{padding:15px 0}}
 </style>
+<aside>
+<div class="brand"><svg width="22" height="24" viewBox="0 0 22 24" fill="none" stroke="#206c54" stroke-width="2"><path d="M2 4 11 1 20 4V11Q20 18 11 23Q2 18 2 11Z"/><path d="m6 11 3 3 7-7"/></svg>Guardian</div>
+<div class="row muted" style="padding:0 10px"><b>Projeler</b><span id="total"></span></div>
+<nav id="projects" aria-label="Projeler"></nav>
+<details><summary>Proje nasıl eklenir?</summary><p>Guardian klasöründe çalıştır. Son bölümü proje yoluyla değiştir.</p><code>./guardian install codex --auto-plan --project /proje/yolu</code><small>Kurulumdan sonra Codex’te kancaları onayla. Liste otomatik güncellenir.</small></details>
+</aside>
 <main>
-<header><div class="flex"><svg width="30" height="34" viewBox="0 0 30 34" fill="none" stroke="#54e2b4" stroke-width="2.5"><path d="M15 2 28 7v9q0 10-13 16Q2 26 2 16V7Z"/><path d="m8 16 5 5 9-10"/></svg><b>Task Guardian</b></div>
-<div class="flex"><select id="session" aria-label="Oturum"></select><button id="refresh">↻ Yenile</button></div></header>
-<div class="row title"><h1 id="project">Oturum</h1><div style="text-align:right"><div id="signal" role="status">Yükleniyor…</div><small id="stamp"></small></div></div>
+<header class="row"><span id="agent" class="muted"></span><div class="row"><select id="session" aria-label="Oturum"></select><button id="refresh">Yenile</button></div></header>
+<div class="intro"><h1 id="project">Projeler</h1><p id="summary"></p><p id="fresh" role="status"></p></div>
+<p id="empty" hidden></p>
 <div id="view" hidden>
-<section class="hero row"><div><div class="tag" id="tag"></div><h3 id="active"></h3><p id="mode"></p></div>
-<div class="flex"><div><b id="count"></b><p>Görev ilerlemesi</p></div><div class="ring" id="ring"><b id="pct"></b></div></div></section>
-<div class="grid"><section><h2>Kalan hesap kotası</h2><div id="bars"></div>
-<div class="row"><b>Kota geçmişi</b><small id="delta"></small></div>
-<div class="graph"><div class="axis"><span>%100</span><span>%50</span><span>%0</span></div><svg id="chart" viewBox="0 0 400 100" preserveAspectRatio="none"></svg></div><small id="range"></small>
-<p style="margin-top:18px">Diğer sohbetler de bu kotayı kullanıyor. Ölçümler ajan etkinliğiyle güncellenir.</p></section>
-<section><div class="row"><h2>Görevler</h2><button id="filter" aria-pressed="false">Bitenleri gizle</button></div>
-<div id="tasks"></div><small id="safe"></small><details><summary>Son Guardian talimatı · <span id="when"></span></summary><p id="note"></p></details></section></div></div>
-<footer id="footer"></footer></main>
+<div class="quota"><div class="row"><h2>Kalan hesap kotası</h2><small>Diğer sohbetler dahil</small></div>
+<div id="bars"></div>
+<details><summary>Kota geçmişi</summary><svg id="chart" viewBox="0 0 400 100" preserveAspectRatio="none"></svg><small id="range"></small></details>
+</div>
+<section><div class="row"><h2 id="count"></h2><button id="filter" aria-pressed="false">Bitenleri gizle</button></div>
+<div id="tasks"></div><small id="safe"></small></section>
+<section><details><summary id="when"></summary><p id="note"></p></details></section>
+</div><footer class="row"><span id="footer"></span><span>Yalnızca yerel kayıtlar</span></footer></main>
 <script>
-
 const el=id=>document.getElementById(id), set=(id,v)=>el(id).textContent=v
-const labels={full:'Tam kapsam',partial:'Kısmi teslim',core:'Temel kapsam',blocked:'Yeni iş beklemede',unknown:'Belirsiz',finish:'Tamamlama',close:'Kapanış',complete:'Plan tamamlandı',invalid:'Plan okunamadı',none:'Plan yok',waiting:'Plan bekleniyor',normal:'Normal',narrow:'Kapsamı daralt',in_progress:'Devam ediyor',completed:'Tamamlandı',pending:'Bekliyor',deferred:'Ertelendi'}
-const clock=t=>new Date(t*1000).toLocaleTimeString('tr-TR'),colors=['#54e2b4','#89a9ff','#ffbd76']
+const colors=['#237455','#536998','#a86233']
+const labels={full:'Tam kapsam',partial:'Kısmi teslim',core:'Temel kapsam',blocked:'İş beklemede',unknown:'Kota belirsiz',finish:'Tamamlama',close:'Kapanış',complete:'Plan tamamlandı',invalid:'Plan okunamadı',none:'Plan yok',waiting:'Plan bekleniyor',normal:'Normal',narrow:'Kapsam daraltılıyor',in_progress:'Devam ediyor',completed:'Tamamlandı',pending:'Bekliyor',deferred:'Ertelendi'}
+const clock=t=>new Date(t*1000).toLocaleTimeString('tr-TR')
+const date=t=>new Date(t*1000).toLocaleString('tr-TR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+const pretty=id=>id.replace(/[-_]+/g,' ').replace(/^./,c=>c.toUpperCase()).replace(/\b(apk|api|ui|csv)\b/gi,m=>m.toUpperCase())
+const agent=a=>({codex:'Codex',claude:'Claude Code',antigravity:'Antigravity'})[a]||a
 function add(parent,tag,value,cls=''){const item=document.createElement(tag);item.className=cls;item.textContent=value;parent.append(item);return item}
-let latest,hideDone=false
-function pretty(id){return id.replace(/[-_]+/g,' ').replace(/^./,c=>c.toUpperCase())}
+let latest,hideDone=false,chosen,thread
+function age(now,t){
+ const v=Math.max(0,Math.floor(now-t))
+ return v<60?v+' sn önce':v<3600?Math.floor(v/60)+' dk önce':v<86400?Math.floor(v/3600)+' sa önce':date(t)
+}
 function draw(d){
  latest=d
- set('project',d.project)
- const menu=el('session'),chosen=menu.value
- const ids=d.sessions.map(s=>s.session).join()
+ const projects=d.projects||[{name:d.project,id:'legacy',agents:[],sessions:d.sessions,protected:d.protected}]
+ const project=projects.find(p=>p.id===chosen)||projects[0]
+ chosen=project?.id
+ set('total',projects.length)
+ set('footer','Son kontrol '+clock(d.now)+' · 5 sn aralıkla')
+ const nav=el('projects')
+ const signature=JSON.stringify(projects.map(p=>[p.id,p.name,p.sessions[0]?.at,p.agents,p.id===chosen,Math.floor(d.now/60)]))
+ if(nav.dataset.key!==signature){
+ nav.dataset.key=signature;nav.replaceChildren()
+ for(const p of projects){
+ const last=p.sessions[0],button=add(nav,'button','')
+ button.setAttribute('aria-current',String(p===project))
+ add(button,'b',p.name+(projects.some(q=>q!==p&&q.name===p.name)?' · '+p.parent:''))
+ add(button,'small',last?agent(last.agent)+' · '+age(d.now,last.at):p.agents.map(agent).join(', ')+' · Veri yok')
+ button.onclick=()=>{chosen=p.id;thread=null;draw(latest)}
+ }}
+ const menu=el('session'),list=project?.sessions||[]
+ const s=list.find(t=>t.session===thread)||list[0]
+ const ids=list.map(t=>[t.session,t.at,t.plan].join('/')).join()
  if(menu.dataset.ids!==ids){
- menu.dataset.ids=ids
- menu.replaceChildren()
- for(const s of d.sessions)add(menu,'option',s.agent+' · '+s.session).value=s.session
+ menu.dataset.ids=ids;menu.replaceChildren()
+ for(const [index,t] of list.entries())add(menu,'option',(index+1)+'. '+agent(t.agent)+' · '+clock(t.at)+' · '+labels[t.plan]).value=t.session
  }
- const s=d.sessions.find(s=>s.session===chosen)||d.sessions[0]
- set('footer','Yerel kayıtlar · 5 saniyede bir yenilenir · Son kontrol '+clock(d.now))
- el('view').hidden=!s
- el('signal').className=''
- if(!s){set('signal','Bu projede henüz kanca kaydı yok');return}
+ menu.hidden=list.length<2
+ set('agent',project?(project.agents.map(agent).join(' · ')||agent(s?.agent)||'Proje')+'  /  '+list.length+' oturum':'Yerel projeler')
+ set('project',project?.name||'Henüz proje yok')
+ el('view').hidden=!s;el('empty').hidden=!!s
+ el('fresh').className=''
+ if(!s){
+ set('summary','');set('fresh','')
+ set('empty',project?'Henüz ölçüm yok. Ajan kancalarını onaylayıp yeni bir sohbet başlat.':'Terminalden bir projeye Guardian kurduğunda burada görünecek.')
+ return
+ }
  menu.value=s.session
- const missing=!Object.keys(s.values).length
- const values=missing?s.last?.values||{}:s.values
- set('signal',missing?'Kota okunamadı':s.stale?'Eski ölçüm':Math.min(...Object.values(values))===0?'Kota tükendi':'Güncel ölçüm')
- if(!missing&&!s.stale&&Math.min(...Object.values(values))>0)el('signal').className='ok'
- const keys=Object.keys(values), bars=el('bars')
+ const missing=!Object.keys(s.values).length,values=missing?s.last?.values||{}:s.values
+ const t=missing?s.last?.at:s.at
+ const current=s.tasks.find(x=>x[1]==='in_progress')
+ const done=s.tasks.filter(x=>x[1]==='completed').length
+ const status=current?pretty(current[0]):labels[s.plan]
+ set('summary',(current?(s.stale?'Son bildirilen iş · ':'Devam ediyor · '):'')+status+(current?'  /  '+labels[s.plan]:'')+(!s.stale&&s.tasks.length&&s.plan!=='complete'&&s.mode!=='normal'&&s.mode!=='unknown'?'  /  '+labels[s.mode]:''))
+ set('fresh',(missing?'Kota okunamadı. ':s.stale?'Yeni ölçüm bekleniyor. ':'')+(t?'Son ölçüm '+age(d.now,t)+' · '+clock(t):''))
+ if(!missing&&!s.stale)el('fresh').className='recent'
+ const keys=Object.keys(values),bars=el('bars')
  bars.replaceChildren()
  keys.forEach((k,i)=>{
- const line=add(bars,'div',''),v=values[k]
+ const line=add(bars,'div',''),v=values[k],row=add(line,'div','','row')
  const label=({300:'5 saatlik',10080:'Haftalık'})[s.minutes[k]]||({five_hour:'5 saatlik',seven_day:'Haftalık'})[k]||k
- add(line,'b',label).style.color=colors[i%3]
-
- add(line,'strong','%'+Number(v.toFixed(1)))
- const meter=add(add(line,'div','','meter'),'i','');meter.style.width=v+'%';meter.style.background=colors[i%3]
- if(s.resets?.[k])add(line,'small','Yenilenme · '+new Date(s.resets[k]*1000).toLocaleString('tr-TR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))
+ add(row,'b',label).style.color=colors[i%3]
+ add(row,'strong','%'+Number(v.toFixed(1)))
+ const meter=add(add(line,'div','','track'),'div','');meter.style.width=v+'%';meter.style.background=colors[i%3]
+ if(s.resets?.[k])add(line,'small','Yenilenme · '+date(s.resets[k]))
  })
- const t=missing?s.last?.at:s.at
- set('stamp',t?'Son başarılı ölçüm '+clock(t)+' · '+Math.floor(d.now-t)+' sn önce':'Başarılı ölçüm bekleniyor')
  const samples=s.samples,chart=el('chart');chart.replaceChildren()
  chart.hidden=samples.length<2
  set('range',samples.length<2?'Grafik için iki ölçüm bekleniyor':clock(samples[0][0])+' — '+clock(samples.at(-1)[0])+' · '+samples.length+' ölçüm')
@@ -99,33 +154,28 @@ function draw(d){
  for(const [a,b] of Object.entries({d:points,stroke:colors[i%3],fill:'none','stroke-width':2,'vector-effect':'non-scaling-stroke'}))p.setAttribute(a,b)
  chart.append(p)
  })
- set('mode',(s.stale?'Son ölçüme göre · ':'')+labels[s.mode]+' / '+labels[s.plan])
- const done=s.tasks.filter(x=>x[1]==='completed').length
- const pct=s.tasks.length?Math.round(done*100/s.tasks.length):0
- const current=s.tasks.find(x=>x[1]==='in_progress')
- set('tag',current?'DEVAM EDEN İŞ':'PLAN DURUMU')
- set('active',current?pretty(current[0]):labels[s.plan])
- set('count',done+' / '+s.tasks.length+' tamamlandı')
- set('pct',s.tasks.length?'%'+pct:'—')
- el('ring').style.setProperty('--progress',pct+'%')
- const first=samples[0]?.[1]?.[keys[0]],last=samples.at(-1)?.[1]?.[keys[0]]
- set('delta',samples.length>1&&first!=null&&last!=null?'İlk pencere · '+(last-first).toFixed(1)+' puan':'')
+ el('filter').hidden=!s.tasks.length
+ set('count',s.tasks.length?'Görevler · '+done+' / '+s.tasks.length:'Görevler')
  el('tasks').replaceChildren()
  for(let [id,status] of s.tasks){
  if(hideDone&&status==='completed')continue
  if(status==='pending'&&s.deferred.includes(id))status='deferred'
- const row=add(el('tasks'),'div','','row task '+status);add(row,'i',status==='completed'?'✓':status==='in_progress'?'•':'');add(row,'span',pretty(id)).title=id;add(row,'em',labels[status])
+ const row=add(el('tasks'),'div','','task '+status)
+ add(row,'i',status==='completed'?'✓':'')
+ add(row,'span',pretty(id)).title=id
+ add(row,'small',status==='in_progress'&&s.stale?'Son bildirilen':labels[status])
  }
  if(!el('tasks').childElementCount)add(el('tasks'),'p',s.tasks.length?'Açık görev kalmadı.':'Görev planı bekleniyor.')
- set('safe','Ajanın bildirdiği ilerleme · Korumalı mod '+(d.protected?'kurulu':'kapalı'))
- set('when',s.guidance?clock(s.guidance.at):'')
+ set('safe','Ajanın bildirdiği ilerleme · Korumalı mod '+(project.protected?'kurulu':'kapalı'))
+ set('when','Son Guardian talimatı'+(s.guidance?' · '+clock(s.guidance.at):''))
  set('note',s.guidance?.message||'Henüz kaydedilmiş bir talimat yok.')
 }
 async function update(){
  try{const response=await fetch('/state',{cache:'no-store'});draw(await response.json())}
- catch{el('signal').className='';set('signal','Bağlantı yok · Görüntü güncellenmiyor')}
+ catch{el('fresh').className='';set('fresh','Bağlantı yok · Görüntü güncellenmiyor')}
 }
-el('filter').onclick=()=>{hideDone=!hideDone;set('filter',hideDone?'Tümünü göster':'Bitenleri gizle');el('filter').setAttribute('aria-pressed',hideDone);if(latest)draw(latest)}
-el('refresh').onclick=el('session').onchange=update
+el('filter').onclick=()=>{hideDone=!hideDone;set('filter',hideDone?'Tümünü göster':'Bitenleri gizle');if(latest)draw(latest)}
+el('refresh').onclick=update
+el('session').onchange=()=>{thread=el('session').value;draw(latest)}
 update();setInterval(update,5000)
 </script></html>

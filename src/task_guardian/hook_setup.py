@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import sys
 
-from .subscriptions import codex_read, configuration, save
+from .subscriptions import codex_read, configuration, save, project_key
 
 TARGETS = {
     "codex": (".codex/hooks.json", "codex"),
@@ -126,6 +126,16 @@ def manage(root, agent, action, dry_run, auto_plan=False):
     return f"{'would ' if dry_run else ''}{action} {path}"
 
 
+def register(root, agent, action):
+    """Keep one private local entry per installed project and client."""
+    directory = Path.home() / ".guardian" / "projects"
+    entry = directory / f"{project_key(root)}.{agent}.json"
+    if action == "install":
+        save(entry, {"root": str(root), "agent": agent})
+    elif action == "uninstall":
+        entry.unlink(missing_ok=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["install", "doctor", "uninstall"])
@@ -148,6 +158,8 @@ def main(argv=None):
     for agent in agents:
         try:
             result = manage(root, agent, args.action, args.dry_run, args.auto_plan)
+            if not args.dry_run and args.action != "doctor":
+                register(root, agent, args.action)
             changed |= result != "unchanged"
             if agent == "codex" and args.action == "install" and not args.dry_run and result != "unchanged":
                 print("Codex: review the two Guardian hooks via Review hooks or /hooks. Run guardian doctor to check trust.")

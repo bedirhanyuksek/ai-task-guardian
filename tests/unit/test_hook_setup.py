@@ -54,6 +54,7 @@ def test_enable_planning_without_duplicate_hooks(tmp_path, monkeypatch, agent):
 def test_auto_plan_installer_entrypoint(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(setup.shutil, "which", lambda _: "/bin/client")
     monkeypatch.setattr(setup, "codex_read", lambda *_: {})
+    monkeypatch.setattr(setup.Path, "home", lambda: tmp_path / "home")
     options = ["codex", "--project", str(tmp_path)]
     assert setup.main(["install", *options, "--auto-plan"]) == 0
     assert setup.main(["doctor", *options]) == 0
