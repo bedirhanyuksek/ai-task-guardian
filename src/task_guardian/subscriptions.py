@@ -135,6 +135,10 @@ def save(path, state):
     os.replace(f.name, path)
 
 
+def project_key(root):
+    return hashlib.sha256(str(root.resolve()).encode()).hexdigest()
+
+
 def cache_path(directory, agent, session):
     return directory / hashlib.sha256(f"{agent}:{session}".encode()).hexdigest()
 
@@ -171,7 +175,7 @@ def observe_progress(history, steps, state, values):
     if not values:
         return
     changed = False
-    reading = {k: state[k] for k in ("at", "values", "epoch")}
+    reading = {k: state[k] for k in ("at", "values", "epoch", "session_key")}
     for step in steps:
         status = step.get("status")
         if status not in ("in_progress", "completed"):
@@ -243,6 +247,11 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
         state = json.loads(path.read_text())
     except (OSError, ValueError):
         state = {}
+    root = Path(payload.get("cwd") or os.getcwd())
+    if event != "status" or "project" not in state:
+        state["project"] = project_key(root)
+    state["agent"] = agent
+    state["session_key"] = path.name
     age = now - state.get("at", 0)
     if event == "status" or (agent != "claude" and not ("at" in state and 0 <= age < CACHE_SECONDS)):
         try:
@@ -262,8 +271,12 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
             state["epoch"] = now
             previous = {}
         state["resets"] = resets
+        if agent == "codex" and values:
+            state["minutes"] = {w: (limits.get(w) or {}).get("windowDurationMins") for w in values}
         if values != previous:
             state["previous"] = previous
+        if values:
+            state["last_success"] = {"at": now, "values": values}
         state.update(at=now, values=values)
         save(path, state)
         age = 0
@@ -276,7 +289,6 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
     # Silence is the default. Missing telemetry cannot lift a previous limit.
     sent = state.get("sent", "normal")
     messages = []
-    root = Path(payload.get("cwd") or os.getcwd())
     observing = state.get("observing")
     manual = root / ".guardian" / "subscription-plan.json"
     plan_path = manual

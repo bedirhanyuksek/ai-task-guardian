@@ -44,6 +44,22 @@ it can select an independently usable milestone with all its prerequisites.
 Deferred requirements stay open. The agent must follow the instructions.
 [How auto-plan works and what it costs](docs/SUBSCRIPTIONS.md#agent-assisted-planning)
 
+## Inspect a running project
+
+```bash
+./guardian monitor --project /path/to/app --watch
+```
+
+The terminal refreshes local files every five seconds until Ctrl+C.
+Omit `--watch` for one snapshot. No background service or provider query is
+required. Hooks update observations on supported events. Long tool runs can
+leave readings stale. The displayed plan is recalculated from the local file
+and latest sample. Reported progress does not prove a successful build.
+The monitor excludes unrelated project sessions and does not allocate quota
+between simultaneous chats. Learning skips a sample if another Guardian
+session for the same agent has a visible reading in its interval. Untracked
+chats, delayed updates and overwritten readings can still distort estimates.
+
 ## Try the planner locally
 
 ```bash

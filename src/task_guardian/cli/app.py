@@ -32,6 +32,14 @@ app = typer.Typer(
 )
 
 
+@app.command("monitor")
+def monitor(project: Path = typer.Option(Path.cwd(), "--project"),
+            watch: bool = typer.Option(False, "--watch")) -> None:
+    """View the latest local subscription observations."""
+    from task_guardian.monitor import main
+    main(["--project", str(project)] + (["--watch"] if watch else []))
+
+
 @app.command("install", help="Install local subscription hooks for detected or named agents.")
 @app.command("uninstall", help="Remove Guardian subscription hooks from this project.")
 @app.command("doctor", help="Check subscription hook configuration and client paths.")

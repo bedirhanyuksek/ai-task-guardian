@@ -45,9 +45,25 @@ class History:
         directory = directory or Path.home() / ".guardian" / "subscriptions"
         self.path = directory / "costs.sqlite3"
 
+    def peer_seen(self, start, end):
+        """Reject samples when another Guardian chat sampled this agent in the interval."""
+        own = start.get("session_key")
+        if not own:
+            return False
+        for path in self.path.parent.glob("*"):
+            if len(path.name) != 64 or path.name == own:
+                continue
+            try:
+                state = json.loads(path.read_text())
+                if state.get("agent") == self.agent and start["at"] <= state["at"] <= end["at"]:
+                    return True
+            except (OSError, ValueError, KeyError, AttributeError, TypeError):
+                continue
+        return False
+
     def record(self, step, start, end):
         drops = sample(start, end)
-        if not drops:
+        if not drops or self.peer_seen(start, end):
             return False
         group = group_key(self.root, step)
         try:
