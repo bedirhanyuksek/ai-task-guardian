@@ -92,8 +92,8 @@ The sample costs are illustrative. Estimate each step in **percentage points**
 per window, including tests. Codex uses primary and secondary. Claude uses
 five_hour and seven_day. Explicit costs require matching window names.
 A "*" key provides a fallback estimate for each other observed window.
-It cannot account for invisible windows. Estimates are supplied by the plan
-author. Guardian does not learn them or convert tokens into percentages.
+It cannot account for invisible windows. Provide an initial estimate for
+each new kind of work. Guardian never converts tokens into percentages.
 
 - **full** means all outstanding tasks fit the estimate.
 - **core** prioritizes required steps with all dependencies, then adds optional
@@ -116,16 +116,60 @@ rules still apply. Protected mode uses a separate copy, so put the plan there.
 ### MCP sessions
 
 Pass the steps from the plan to `guardian_start_session` with pending status.
-A step with `quota_cost` activates subscription planning. Use
+A step with `quota_cost` or `cost_group` activates subscription planning. Use
 `guardian_next_step` with `agent` and the hook's `agent_session_id` (defaults
 to the MCP session ID). Both processes must share the same home directory.
 Missing or stale readings give no authorization to start work. Each next-step
 request uses the hook cache, with no additional model or quota calls.
 A separate token limit applies only if explicitly configured. Legacy plans
-without quota costs keep their original token-based policy.
+without either field keep their original token-based policy.
 
 Use `guardian_complete_step` with `verify=true` for steps requiring pytest.
 MCP tracks progress in its checkpoints, independently of the file used by
 normal chat hooks. Choose one progress source to avoid conflicting guidance.
 Guardian cannot prevent actions outside its own tools, reserve provider
 capacity or guarantee completion. Test on a disposable project first.
+
+## Learning from completed steps
+
+Use a stable `cost_group` for comparably sized tasks in one project.
+For example, a plan can contain this step.
+
+```json
+{"step_id":"signup","title":"Add signup form","cost_group":"small-form","quota_cost":{"primary":8,"secondary":3}}
+```
+
+Start with estimates for new groups. Without a group, history matches the
+exact step ID and title. A normal chat hook must observe `in_progress` and
+later `completed` in the plan. These are declared statuses. For MCP sessions,
+only a successful check between step admission and completion can produce a
+sample. The MCP server must remain running throughout the step. Do not track
+a single task with both mechanisms.
+
+Guardian reuses cached readings. It does not poll more frequently to learn.
+A usable sample requires separate readings, the same visible windows, and
+a positive drop in every window with some quota still remaining. Guardian
+rejects detected resets, readings over an hour apart, and overlapping recorded
+intervals for one agent. Short steps can go unmeasured. Other sessions,
+delayed counters, account or model changes, and unobserved resets can skew
+measurements. This is an estimate of observed consumption, not billing data.
+
+After three matching observations the planner uses the nearest-rank 80th
+percentile per window, taking the larger of that value and any supplied
+estimate. You can then omit `quota_cost` for similar work. With insufficient
+history and no estimate, the planner defers the step. A missing required
+estimate blocks new work. Preview using only cached local history with
+
+```bash
+./guardian plan /path/to/plan.json --project /path/to/app --history-agent codex --remaining '{"primary":80,"secondary":22}'
+```
+
+Inspect `learned` for sample counts and predictions, and `missing_costs` for
+steps without initial or learned costs. A live preview uses the chosen
+agent's history automatically. The project path defaults to the current
+directory. Protected copies have their own history.
+
+The local database `~/.guardian/subscriptions/costs.sqlite3` retains up to
+20 rows per agent and hashed project/group key. Rows contain time intervals
+and percentage drops or an exclusion marker. To reset learning, close the
+clients and move this database out of the directory. No history is uploaded.

@@ -33,6 +33,9 @@ def select(steps, current, previous=None, *, history=None):
         key = task.get("step_id") if isinstance(task, dict) else None
         if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,48}", key) or key in tasks:
             raise ValueError("Expected unique, short step IDs")
+        group = task.get("cost_group")
+        if group is not None and (not isinstance(group, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", group)):
+            raise ValueError(f"Invalid cost_group for {key}")
         deps = task.get("dependencies", [])
         if not isinstance(deps, list) or not all(isinstance(dep, str) for dep in deps):
             raise ValueError(f"Invalid dependencies for {key}")
@@ -54,10 +57,12 @@ def select(steps, current, previous=None, *, history=None):
     selected = []
     learned = history.estimates(steps, current) if history else {}
 
+    missing = [k for k in pending if tasks[k].get("quota_cost") is None and k not in learned]
+
     def result(mode):
         return {"mode": mode, "selected": selected,
                 "deferred": [k for k in pending if k not in selected],
-                "capacity": available, "learned": learned}
+                "capacity": available, "learned": learned, "missing_costs": missing}
 
     if not pending:
         return result("complete")

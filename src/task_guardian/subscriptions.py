@@ -14,8 +14,10 @@ import time
 from threading import Timer
 
 if __package__:
+    from .cost_history import History, group_key
     from .quota_plan import capacity, select
 else:
+    from cost_history import History, group_key
     from quota_plan import capacity, select
 
 AGENTS = ("codex", "claude", "antigravity")
@@ -133,18 +135,18 @@ def cache_path(directory, agent, session):
     return directory / hashlib.sha256(f"{agent}:{session}".encode()).hexdigest()
 
 
-def cached_windows(agent, session):
+def cached_reading(agent, session):
     if agent not in AGENTS or not session:
-        return {}, {}
+        return {}
     path = cache_path(Path.home() / ".guardian" / "subscriptions", agent, session)
     try:
         state = json.loads(path.read_text())
         ttl = 120 if agent == "claude" else CACHE_SECONDS
         if 0 <= time.time() - state["at"] < ttl:
-            return state["values"], state.get("previous", {})
+            return state
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    return {}, {}
+    return {}
 
 
 def handle(agent, event, payload, directory, now):
@@ -159,17 +161,46 @@ def handle(agent, event, payload, directory, now):
         return update(agent, event, payload, path, now)
 
 
-def plan_message(root, values, previous, state):
+def observe_progress(history, steps, state, values):
+    """Use explicit transitions only. Never infer completion from a tool call."""
+    opening = state.pop("observing", None)
+    if not values:
+        return
+    changed = False
+    reading = {k: state[k] for k in ("at", "values", "epoch")}
+    for step in steps:
+        status = step.get("status")
+        if status not in ("in_progress", "completed"):
+            continue
+        group = group_key(history.root, step)
+        matches = opening and (opening["group"], opening["id"]) == (group, step["step_id"])
+        if status == "completed" and matches:
+            history.record(step, opening["reading"], reading)
+            changed = True
+        if status == "in_progress":
+            state["observing"] = opening if matches else {
+                "group": group, "id": step["step_id"], "reading": reading
+            }
+    return changed
+
+
+def plan_message(root, values, previous, state, history):
     path = root / ".guardian" / "subscription-plan.json"
     if not path.is_file():
+        state.pop("observing", None)
         if state.pop("plan_message", None):
             return "Guardian: plan file removed. Confirm scope before new work."
         return ""
     try:
         data = json.loads(path.read_text())
-        plan = select(data["steps"], values, previous)
+        plan = select(data["steps"], values, previous, history=history)
+        if observe_progress(history, data["steps"], state, values):
+            plan = select(data["steps"], values, previous, history=history)
         mode = plan["mode"]
-        if mode in ("blocked", "unknown"):
+        if mode == "blocked" and plan["missing_costs"]:
+            message = ("Guardian: insufficient history. Supply quota_cost before new work for "
+                       + ", ".join(plan["missing_costs"][:5]) + ".")
+        elif mode in ("blocked", "unknown"):
             message = "Guardian: plan fit unconfirmed. Defer new work and review required costs and quota."
         elif mode == "close":
             message = "Guardian: no new edits. Verify locally and report gaps now."
@@ -182,8 +213,9 @@ def plan_message(root, values, previous, state):
             message = (f"Guardian [{mode}] next: {steps[0]}. "
                        f"Follow .guardian/subscription-plan.json. "
                        f"Selected: {', '.join(steps[:8])}. "
-                       f"Deferred: {len(plan['deferred'])}. Update status after checks.")
+                       f"Deferred: {len(plan['deferred'])}. Set in_progress before work, completed after checks.")
     except (ValueError, TypeError, KeyError, OSError):
+        state.pop("observing", None)
         message = "Guardian: invalid subscription plan. Check dependencies and costs before new work."
     if state.get("plan_message") == message:
         return ""
@@ -201,14 +233,26 @@ def update(agent, event, payload, path, now):
         try:
             data = payload if event == "status" else read_live(agent)
             values = windows(agent, data, now)
+            resets = {}
+            if agent in ("claude", "codex"):
+                limits = data.get("rate_limits" if agent == "claude" else "rateLimits") or {}
+                for name in values:
+                    bucket = limits.get(name) or {}
+                    resets[name] = bucket.get("resets_at", bucket.get("resetsAt"))
         except (ValueError, TypeError, AttributeError, OSError, subprocess.SubprocessError):
-            values = {}
-        previous = state.get("values", {}) if age < 300 else {}
+            values, resets = {}, {}
+        previous = state.get("values", {}) if 0 <= age < 300 else {}
+        if (not values or values.keys() != previous.keys() or resets != state.get("resets")
+                or any(values[w] > previous[w] for w in values)):
+            state["epoch"] = now
+            previous = {}
+        state["resets"] = resets
         if values != previous:
             state["previous"] = previous
         state.update(at=now, values=values)
         save(path, state)
         age = 0
+    state.setdefault("epoch", state.get("at"))
     values = state.get("values", {}) if 0 <= age < 120 else {}
     mode, advice = strategy(values, state.get("previous", {}))
     remaining = f"{min(values.values()):.1f}% minimum observed" if values else "unknown"
@@ -218,7 +262,8 @@ def update(agent, event, payload, path, now):
     sent = state.get("sent", "normal")
     messages = []
     root = Path(payload.get("cwd") or os.getcwd())
-    notice = plan_message(root, values, state.get("previous", {}), state)
+    observing = state.get("observing")
+    notice = plan_message(root, values, state.get("previous", {}), state, History(root, agent, path.parent))
     if notice:
         messages.append(notice)
     if not state.get("introduced") and event in ("SessionStart", "UserPromptSubmit"):
@@ -233,7 +278,7 @@ def update(agent, event, payload, path, now):
             messages.append(f"Guardian [{mode}] {advice}")
         state["sent"] = mode
     if not messages:
-        if state.get("sent", "normal") != sent:
+        if state.get("sent", "normal") != sent or state.get("observing") != observing:
             save(path, state)
         return {}
     message = " ".join(messages)

@@ -256,3 +256,37 @@ def test_subscription_admission_from_hook_cache(tmp_path, monkeypatch):
     clock[0] += 121
     assert not request(server)["allow_execution"]
     assert not request(GuardianMCPServer())["allow_execution"]
+
+
+def test_mcp_learns_verified_costs_and_admits_without_manual_estimate(tmp_path, monkeypatch):
+    from task_guardian import subscriptions as hooks
+    from task_guardian.core.models import VerificationResult
+    from task_guardian.verification.runner import VerificationRunner
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(VerificationRunner, "run_pytest", lambda _: VerificationResult(tests_passed=1))
+    clock = [100]
+    monkeypatch.setattr(hooks.time, "time", lambda: clock[0])
+    server = GuardianMCPServer()
+
+    def refresh(used):
+        clock[0] += 40
+        hooks.handle("claude", "status", {
+            "session_id": "hooks", "rate_limits": {"seven_day": {"used_percentage": used}}
+        }, tmp_path / ".guardian" / "subscriptions", clock[0])
+
+    for i in range(4):
+        session = {"session_id": f"mcp{i}", "project_root": str(tmp_path)}
+        step = {"step_id": f"form{i}", "title": "Form", "cost_group": "form"}
+        if i < 3:
+            step["quota_cost"] = {"*": 3}
+        server._handle_start_session({**session, "task_description": "Feature",
+                                      "task_id": "t", "steps": [step]})
+        refresh(10*i)
+        result = server._handle_next_step({**session, "agent": "claude", "agent_session_id": "hooks"})
+        assert result["allow_execution"]
+        if i < 3:
+            refresh(10*i + 6)
+            done = server._handle_complete_step({**session, "step_id": step["step_id"], "verify": True})
+            assert done["cost_sample_recorded"]
+    assert result["subscription_plan"]["learned"]["form3"]["points"] == {"seven_day": 6}

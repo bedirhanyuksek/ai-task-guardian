@@ -20,7 +20,8 @@ from task_guardian.recovery.loader import RecoveryLoader
 from task_guardian.resource_manager.estimator import ResourceEstimator
 from task_guardian.resource_manager.tracker import ResourceTracker
 from task_guardian.task_planner.planner import TaskPlanner
-from task_guardian.subscriptions import cached_windows
+from task_guardian.cost_history import History
+from task_guardian.subscriptions import cached_reading
 from task_guardian.verification.runner import VerificationRunner
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -133,7 +134,7 @@ TOOLS: list[dict[str, Any]] = [
             "steps": {
                 "type": "array", "items": {"type": "object"},
                 "description": "Steps with step_id, title, dependencies and optional flag. "
-                               "Supply quota_cost as percentage points per window for subscription plans.",
+                               "Supply quota_cost per window in points or cost_group for learned subscription costs.",
             },
             "session_budget_tokens": {
                 "type": "integer",
@@ -176,6 +177,7 @@ class GuardianMCPServer:
 
     def __init__(self) -> None:
         self._sessions: dict[tuple[str, str], AdaptiveExecutionEngine] = {}
+        self._observing = {}
         self._handlers: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
             "guardian_init": self._handle_init,
             "guardian_status": self._handle_status,
@@ -417,6 +419,7 @@ class GuardianMCPServer:
             next_action=("Call guardian_next_step with agent and agent_session_id" if planner.uses_subscription
                          else f"Start step {steps[0].step_id}: {steps[0].title}"),
         )
+        self._observing.pop((str(root), session_id), None)
         self._sessions[(str(root), session_id)] = engine
         return {
             "session_id": session_id,
@@ -449,8 +452,12 @@ class GuardianMCPServer:
         plan = None
         candidate = engine.planner.select_next_step(engine.mode)
         if engine.planner.uses_subscription:
-            current, previous = cached_windows(args.get("agent"), args.get("agent_session_id", session_id))
-            plan = engine.planner.subscription_plan(current, previous)
+            agent = args.get("agent")
+            client_session = args.get("agent_session_id", session_id)
+            reading = cached_reading(agent, client_session)
+            plan = engine.planner.subscription_plan(
+                reading.get("values", {}), reading.get("previous", {}), History(root, agent)
+            )
             if not plan["selected"]:
                 return {
                     "mode": engine.mode.value, "allow_execution": False, "completed": False,
@@ -492,6 +499,8 @@ class GuardianMCPServer:
 
         if candidate.status != TaskStatus.IN_PROGRESS:
             engine.planner.mark_in_progress(candidate.step_id)
+            if plan is not None:
+                self._observing[(str(root), session_id)] = (agent, client_session, reading)
         return {
             "mode": engine.mode.value,
             "allow_execution": True,
@@ -549,6 +558,15 @@ class GuardianMCPServer:
         if accepted:
             engine.planner.mark_completed(step_id, verification=verification)
 
+        recorded = False
+        if accepted:
+            opening = self._observing.pop((str(root), session_id), None)
+            if opening and verification.is_success:
+                agent, client_session, reading = opening
+                recorded = History(root, agent).record(
+                    step.model_dump(mode="json"), reading, cached_reading(agent, client_session)
+                )
+
         state = "completed" if not engine.planner.pending_steps else "running"
         ckpt = engine.build_checkpoint(
             execution_state=state,
@@ -560,6 +578,7 @@ class GuardianMCPServer:
             "completed_steps": len(ckpt.completed_steps),
             "pending_steps": len(ckpt.pending_steps),
             "verification_success": verification.is_success,
+            "cost_sample_recorded": recorded,
             "report": build_shutdown_report(ckpt).model_dump(mode="json") if state == "completed" else None,
         }
 

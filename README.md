@@ -14,6 +14,10 @@ This offline example keeps storage, listing and CSV export and defers search.
 Use `--agent codex` instead of `--remaining` to preview the same estimates
 against your signed-in account. [How to use a plan with hooks or MCP](docs/SUBSCRIPTIONS.md#optional-structured-plans)
 
+Guardian can [learn local cost estimates](docs/SUBSCRIPTIONS.md#learning-from-completed-steps)
+from repeated tasks. After three usable samples for a group it estimates each
+visible window separately. New groups still need initial estimates.
+
 ## Protect a working version (experimental)
 
 Run from this checkout with Python 3.11+ and Git on macOS or Linux.

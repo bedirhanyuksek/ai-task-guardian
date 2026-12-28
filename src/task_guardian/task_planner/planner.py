@@ -57,10 +57,10 @@ class TaskPlanner:
 
     @property
     def uses_subscription(self) -> bool:
-        return any(s.quota_cost is not None for s in self.all_steps)
+        return any(s.quota_cost is not None or s.cost_group for s in self.all_steps)
 
-    def subscription_plan(self, current, previous):
-        return select([s.model_dump(mode="json") for s in self.all_steps], current, previous)
+    def subscription_plan(self, current, previous, history=None):
+        return select([s.model_dump(mode="json") for s in self.all_steps], current, previous, history=history)
 
     def select_next_step(self, mode: ExecutionMode) -> TaskStep | None:
         """Select the next step allowed under the current ExecutionMode.
