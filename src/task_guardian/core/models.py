@@ -1,7 +1,7 @@
 """Pydantic v2 data models for resources, tasks, checkpoints, and shutdown reports."""
 
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -84,6 +84,8 @@ class TaskStep(BaseModel):
     actual_tokens: int = Field(default=0, ge=0)
     attempts: int = Field(default=0, ge=0)
     max_attempts: int = Field(default=3, ge=1)
+    optional: bool = Field(default=False, strict=True)
+    quota_cost: dict[str, Annotated[float, Field(strict=True, gt=0, le=100)]] | None = None
     verification_required: bool = Field(default=True)
     files_touched: list[str] = Field(default_factory=list)
     notes: str = Field(default="")

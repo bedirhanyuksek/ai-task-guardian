@@ -13,6 +13,11 @@ import tempfile
 import time
 from threading import Timer
 
+if __package__:
+    from .quota_plan import capacity, select
+else:
+    from quota_plan import capacity, select
+
 AGENTS = ("codex", "claude", "antigravity")
 CACHE_SECONDS = 30
 
@@ -98,14 +103,12 @@ def strategy(current, previous):
     if not current:
         return "unknown", "Quota unavailable."
     remaining = min(current.values())
-    # Reserve at least 5 points, or two recent drops in each window for verification.
-    capacity = min(v - max(5, 2 * max(0, previous.get(k, v) - v))
-                   for k, v in current.items())
+    margin = min(capacity(current, previous).values())
     if remaining <= 5:
         return "close", "Stop expanding edits. Verify current changes locally and report gaps now."
-    if capacity <= 10:
+    if margin <= 10:
         return "finish", "Finish and test the current unit. Defer optional work."
-    if capacity <= 30:
+    if margin <= 30:
         return "narrow", "Prioritize a working result. Limit retries and defer optional polish."
     return "normal", "Prioritize dependencies and deliver working increments. Reserve time for tests."
 
@@ -126,17 +129,66 @@ def save(path, state):
     os.replace(f.name, path)
 
 
+def cache_path(directory, agent, session):
+    return directory / hashlib.sha256(f"{agent}:{session}".encode()).hexdigest()
+
+
+def cached_windows(agent, session):
+    if agent not in AGENTS or not session:
+        return {}, {}
+    path = cache_path(Path.home() / ".guardian" / "subscriptions", agent, session)
+    try:
+        state = json.loads(path.read_text())
+        ttl = 120 if agent == "claude" else CACHE_SECONDS
+        if 0 <= time.time() - state["at"] < ttl:
+            return state["values"], state.get("previous", {})
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {}, {}
+
+
 def handle(agent, event, payload, directory, now):
     session = payload.get("session_id") or payload.get("conversationId")
     if not session:
         return {} if event != "status" else "Guardian: unknown"
-    name = hashlib.sha256(f"{agent}:{session}".encode()).hexdigest()
-    path = directory / name
+    path = cache_path(directory, agent, session)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     # Parallel tool completions must not duplicate a poll or a notification.
     with path.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         return update(agent, event, payload, path, now)
+
+
+def plan_message(root, values, previous, state):
+    path = root / ".guardian" / "subscription-plan.json"
+    if not path.is_file():
+        if state.pop("plan_message", None):
+            return "Guardian: plan file removed. Confirm scope before new work."
+        return ""
+    try:
+        data = json.loads(path.read_text())
+        plan = select(data["steps"], values, previous)
+        mode = plan["mode"]
+        if mode in ("blocked", "unknown"):
+            message = "Guardian: plan fit unconfirmed. Defer new work and review required costs and quota."
+        elif mode == "close":
+            message = "Guardian: no new edits. Verify locally and report gaps now."
+        elif mode == "finish":
+            message = "Guardian: pause the planned backlog. Verify current work."
+        elif mode == "complete":
+            message = "Guardian: plan exhausted. Verify the delivery."
+        else:
+            steps = plan["selected"]
+            message = (f"Guardian [{mode}] next: {steps[0]}. "
+                       f"Follow .guardian/subscription-plan.json. "
+                       f"Selected: {', '.join(steps[:8])}. "
+                       f"Deferred: {len(plan['deferred'])}. Update status after checks.")
+    except (ValueError, TypeError, KeyError, OSError):
+        message = "Guardian: invalid subscription plan. Check dependencies and costs before new work."
+    if state.get("plan_message") == message:
+        return ""
+    state["plan_message"] = message
+    return message
 
 
 def update(agent, event, payload, path, now):
@@ -165,8 +217,11 @@ def update(agent, event, payload, path, now):
     # Silence is the default. Missing telemetry cannot lift a previous limit.
     sent = state.get("sent", "normal")
     messages = []
+    root = Path(payload.get("cwd") or os.getcwd())
+    notice = plan_message(root, values, state.get("previous", {}), state)
+    if notice:
+        messages.append(notice)
     if not state.get("introduced") and event in ("SessionStart", "UserPromptSubmit"):
-        root = Path(payload.get("cwd") or os.getcwd())
         if (root / ".git" / "guardian" / "settings.json").is_file():
             messages.append("Work in small usable increments. If authorized, commit each separately "
                             "and check Guardian verification before starting another. Never publish drafts.")
@@ -174,9 +229,12 @@ def update(agent, event, payload, path, now):
     if mode != "unknown" and sent != mode:
         if mode == "normal":
             advice = "Quota recovered. Resume the requested plan."
-        messages.append(f"Guardian [{mode}] {advice}")
+        if not notice and not (mode == "normal" and state.get("plan_message")):
+            messages.append(f"Guardian [{mode}] {advice}")
         state["sent"] = mode
     if not messages:
+        if state.get("sent", "normal") != sent:
+            save(path, state)
         return {}
     message = " ".join(messages)
     save(path, state)

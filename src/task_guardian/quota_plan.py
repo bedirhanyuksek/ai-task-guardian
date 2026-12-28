@@ -1,0 +1,134 @@
+"""Offline, dependency-aware planning in percentage points of each visible window."""
+import argparse
+from graphlib import TopologicalSorter
+import json
+from pathlib import Path
+import re
+import subprocess
+import time
+
+
+def capacity(current, previous):
+    """Leave a verification margin in every window, never sum different windows."""
+    return {key: max(0, value - max(5, 2 * max(0, previous.get(key, value) - value)))
+            for key, value in current.items()}
+
+
+def select(steps, current, previous=None):
+    """Include required work and its prerequisites first, then optional bundles in order."""
+    if not isinstance(steps, list) or not steps:
+        raise ValueError("Expected a non-empty steps array")
+    if not isinstance(current, dict) or any(
+        type(v) not in (int, float) or not 0 <= v <= 100 for v in current.values()
+    ):
+        raise ValueError("Remaining quota must be an object of percentages")
+    graph, tasks = {}, {}
+    for task in steps:
+        key = task.get("step_id") if isinstance(task, dict) else None
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,48}", key) or key in tasks:
+            raise ValueError("Expected unique, short step IDs")
+        deps = task.get("dependencies", [])
+        if not isinstance(deps, list) or not all(isinstance(dep, str) for dep in deps):
+            raise ValueError(f"Invalid dependencies for {key}")
+        if type(task.get("optional", False)) is not bool:
+            raise ValueError(f"Invalid optional flag for {key}")
+        if task.get("status", "pending") not in ("pending", "in_progress", "completed"):
+            raise ValueError(f"Unresolved status for {key}")
+        graph[key] = deps
+        tasks[key] = task
+    order = list(TopologicalSorter(graph).static_order())
+    if set(order) != set(tasks):
+        raise ValueError("Unknown prerequisite")
+    done = {k for k in tasks if tasks[k].get("status") == "completed"}
+    active = [k for k in tasks if tasks[k].get("status") == "in_progress"]
+    if len(active) > 1 or any(set(graph[k]) - done for k in done.union(active)):
+        raise ValueError("Inconsistent progress or unfinished prerequisites")
+    pending = [k for k in tasks if k not in done]
+    available = capacity(current, previous or {})
+    selected = []
+
+    def result(mode):
+        return {"mode": mode, "selected": selected,
+                "deferred": [k for k in pending if k not in selected],
+                "capacity": available}
+
+    if not pending:
+        return result("complete")
+    if not current:
+        return result("unknown")
+    if min(current.values()) <= 5:
+        return result("close")
+    if min(available.values()) <= 10:
+        selected.extend(active)
+        return result("finish")
+
+    def bundle(keys):
+        needed = set(keys)
+        for k in reversed(order):
+            if k in needed:
+                needed.update(graph[k])
+        return [k for k in order if k in needed and k not in done and k not in selected]
+
+    left = available.copy()
+
+    def include(keys):
+        group = bundle(keys)
+        costs = dict.fromkeys(left, 0)
+        for k in group:
+            estimate = tasks[k].get("quota_cost")
+            if not isinstance(estimate, dict):
+                return False
+            if "*" not in estimate and set(estimate) != set(left):
+                return False
+            for window in left:
+                value = estimate.get(window, estimate.get("*"))
+                if type(value) not in (int, float) or not 0 < value <= 100:
+                    return False
+                costs[window] += value
+        if any(costs[w] > left[w] for w in left):
+            return False
+        for w in left:
+            left[w] -= costs[w]
+        selected.extend(group)
+        return True
+
+    if active and not include(active):
+        selected.extend(active)
+        return result("finish")
+    required = [k for k in pending if not tasks[k].get("optional")]
+    if not include(required):
+        return result("finish" if active else "blocked")
+    for key in pending:
+        if key not in selected:
+            include([key])
+    if not selected:
+        return result("blocked")
+    return result("full" if len(selected) == len(pending) else "core")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("plan", type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--remaining", help="JSON object with remaining percentages")
+    source.add_argument("--agent", choices=["codex", "antigravity"], help="Read live CLI quota")
+    args = parser.parse_args()
+    try:
+        data = json.loads(args.plan.read_text())
+        if args.agent:
+            if __package__:
+                from .subscriptions import read_live, windows
+            else:
+                from subscriptions import read_live, windows
+            current = windows(args.agent, read_live(args.agent), time.time())
+            if not current:
+                parser.error("No live quota available. Check the signed-in CLI.")
+        else:
+            current = json.loads(args.remaining)
+        print(json.dumps(select(data["steps"], current), indent=2))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

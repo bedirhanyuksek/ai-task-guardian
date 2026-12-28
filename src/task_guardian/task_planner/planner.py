@@ -1,5 +1,6 @@
 """Task graph management, dependency resolution, and completion-priority selection."""
 
+from task_guardian.quota_plan import select
 from task_guardian.core.enums import ExecutionMode, TaskStatus
 from task_guardian.core.exceptions import VerificationFailedError
 from task_guardian.core.models import TaskStep, VerificationResult
@@ -53,6 +54,13 @@ class TaskPlanner:
             dep_id in self._steps and self._steps[dep_id].status == TaskStatus.COMPLETED
             for dep_id in step.dependencies
         )
+
+    @property
+    def uses_subscription(self) -> bool:
+        return any(s.quota_cost is not None for s in self.all_steps)
+
+    def subscription_plan(self, current, previous):
+        return select([s.model_dump(mode="json") for s in self.all_steps], current, previous)
 
     def select_next_step(self, mode: ExecutionMode) -> TaskStep | None:
         """Select the next step allowed under the current ExecutionMode.

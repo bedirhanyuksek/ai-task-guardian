@@ -20,6 +20,7 @@ from task_guardian.recovery.loader import RecoveryLoader
 from task_guardian.resource_manager.estimator import ResourceEstimator
 from task_guardian.resource_manager.tracker import ResourceTracker
 from task_guardian.task_planner.planner import TaskPlanner
+from task_guardian.subscriptions import cached_windows
 from task_guardian.verification.runner import VerificationRunner
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -129,8 +130,15 @@ TOOLS: list[dict[str, Any]] = [
             "session_id": {"type": "string"},
             "task_id": {"type": "string"},
             "task_description": {"type": "string"},
-            "steps": {"type": "array", "items": {"type": "object"}},
-            "session_budget_tokens": {"type": "integer", "default": 12000},
+            "steps": {
+                "type": "array", "items": {"type": "object"},
+                "description": "Steps with step_id, title, dependencies and optional flag. "
+                               "Supply quota_cost as percentage points per window for subscription plans.",
+            },
+            "session_budget_tokens": {
+                "type": "integer",
+                "description": "Independent token cap. Defaults to 12000 only for legacy plans.",
+            },
         },
         required=["project_root", "session_id", "task_id", "task_description", "steps"],
     ),
@@ -141,6 +149,8 @@ TOOLS: list[dict[str, Any]] = [
             "project_root": {"type": "string"},
             "session_id": {"type": "string"},
             "session_budget_tokens": {"type": "integer"},
+            "agent": {"type": "string", "enum": ["codex", "claude", "antigravity"]},
+            "agent_session_id": {"type": "string", "description": "Hook session ID for quota_cost plans. Defaults to session_id."},
         },
         required=["project_root", "session_id"],
     ),
@@ -366,11 +376,7 @@ class GuardianMCPServer:
             return self._sessions[key]
         base_config = GuardianConfig(project_root=root)
         ckpt = RecoveryLoader(base_config).load_latest(session_id=session_id).checkpoint
-        budget = (
-            budget_override
-            or ckpt.resource_snapshot.session_budget_tokens
-            or base_config.session_budget_tokens
-        )
+        budget = budget_override or ckpt.resource_snapshot.session_budget_tokens
         cfg = GuardianConfig(project_root=root, session_budget_tokens=budget)
         mgr = CheckpointManager(cfg)
         engine = AdaptiveExecutionEngine.from_checkpoint(
@@ -385,10 +391,15 @@ class GuardianMCPServer:
     def _handle_start_session(self, args: dict[str, Any]) -> dict[str, Any]:
         root = Path(args["project_root"]).resolve()
         session_id = str(args["session_id"])
-        budget = int(args.get("session_budget_tokens", 12_000))
         steps = [TaskStep.model_validate(s) for s in args["steps"]]
         if not steps:
             raise ValueError("steps must not be empty")
+        if any(step.status != TaskStatus.PENDING for step in steps):
+            raise ValueError("New sessions must start with pending steps")
+        planner = TaskPlanner(steps)
+        if planner.uses_subscription:
+            planner.subscription_plan({}, {})
+        budget = args.get("session_budget_tokens", None if planner.uses_subscription else 12_000)
 
         cfg = GuardianConfig(project_root=root, session_budget_tokens=budget)
         mgr = CheckpointManager(cfg)
@@ -397,13 +408,14 @@ class GuardianMCPServer:
             session_id=session_id,
             task_id=str(args["task_id"]),
             task_description=str(args["task_description"]),
-            planner=TaskPlanner(steps),
+            planner=planner,
             tracker=ResourceTracker(cfg, provider_name="mcp_session"),
             checkpoint_callback=lambda c: mgr.save(c, capture_git=True),
         )
         ckpt = engine.build_checkpoint(
             execution_state="running",
-            next_action=f"Start step {steps[0].step_id}: {steps[0].title}",
+            next_action=("Call guardian_next_step with agent and agent_session_id" if planner.uses_subscription
+                         else f"Start step {steps[0].step_id}: {steps[0].title}"),
         )
         self._sessions[(str(root), session_id)] = engine
         return {
@@ -411,7 +423,7 @@ class GuardianMCPServer:
             "checkpoint_id": ckpt.checkpoint_id,
             "mode": engine.mode.value,
             "total_steps": len(steps),
-            "next_step": steps[0].model_dump(mode="json"),
+            "next_step": None if planner.uses_subscription else steps[0].model_dump(mode="json"),
         }
 
     def _handle_next_step(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -434,7 +446,19 @@ class GuardianMCPServer:
                 "report": build_shutdown_report(ckpt).model_dump(mode="json"),
             }
 
+        plan = None
         candidate = engine.planner.select_next_step(engine.mode)
+        if engine.planner.uses_subscription:
+            current, previous = cached_windows(args.get("agent"), args.get("agent_session_id", session_id))
+            plan = engine.planner.subscription_plan(current, previous)
+            if not plan["selected"]:
+                return {
+                    "mode": engine.mode.value, "allow_execution": False, "completed": False,
+                    "subscription_plan": plan,
+                    "reasons": ["No safe next step. Check fresh hook readings, estimates and reserve."],
+                }
+            if candidate is not None:
+                candidate = engine.planner.get_step(plan["selected"][0])
         decision = engine.evaluate_policy(candidate)
         snapshot = engine._current_snapshot()
         fit = (
@@ -466,12 +490,14 @@ class GuardianMCPServer:
                 "report": build_shutdown_report(ckpt).model_dump(mode="json"),
             }
 
-        engine.planner.mark_in_progress(candidate.step_id)
+        if candidate.status != TaskStatus.IN_PROGRESS:
+            engine.planner.mark_in_progress(candidate.step_id)
         return {
             "mode": engine.mode.value,
             "allow_execution": True,
             "reasons": decision.reasons,
             "step": candidate.model_dump(mode="json"),
+            "subscription_plan": plan,
             "remaining_tokens": snapshot.remaining_tokens,
             "effective_remaining_tokens": snapshot.effective_remaining_tokens,
         }

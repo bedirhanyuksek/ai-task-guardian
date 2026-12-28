@@ -220,3 +220,39 @@ def test_mcp_stateful_session_auto_transitions_and_resumes_across_restart(tmp_pa
     assert done2["completed_steps"] == 2
     assert done2["pending_steps"] == 0
     assert done2["report"]["outcome"] == "completed"
+
+
+def test_subscription_admission_from_hook_cache(tmp_path, monkeypatch):
+    from task_guardian import subscriptions as hooks
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    clock = [100]
+    monkeypatch.setattr(hooks.time, "time", lambda: clock[0])
+    server = GuardianMCPServer()
+    session = {"session_id": "x", "project_root": str(tmp_path)}
+    start, error = _call_tool(server, "guardian_start_session", {
+        **session, "task_description": "Feature", "task_id": "x",
+        "steps": [
+            {"step_id": "extra", "title": "Optional", "optional": True, "quota_cost": {"*": 30}},
+            {"step_id": "base", "title": "Core", "quota_cost": {"*": 12}},
+        ],
+    })
+    assert not error and start["next_step"] is None
+
+    def request(server):
+        result, error = _call_tool(server, "guardian_next_step", {**session, "agent": "claude"})
+        assert not error, result
+        return result
+
+    assert not request(server)["allow_execution"]
+    hooks.handle("claude", "status", {
+        "session_id": "x", "rate_limits": {"seven_day": {"used_percentage": 70}}
+    }, tmp_path / ".guardian" / "subscriptions", clock[0])
+    result = request(server)
+    assert result["step"]["step_id"] == "base"
+    assert result["remaining_tokens"] is None
+    assert result["subscription_plan"]["deferred"] == ["extra"]
+    assert request(server)["step"]["attempts"] == 1
+    clock[0] += 121
+    assert not request(server)["allow_execution"]
+    assert not request(GuardianMCPServer())["allow_execution"]

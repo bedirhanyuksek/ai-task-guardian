@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"step_id":"storage", "title":"Store tasks", "quota_cost":{"primary":8,"secondary":4}},
+    {"step_id":"list", "title":"Add and list tasks end to end", "dependencies":["storage"], "quota_cost":{"primary":12,"secondary":7}},
+    {"step_id":"search", "title":"Search saved tasks", "dependencies":["list"], "optional":true, "quota_cost":{"primary":12,"secondary":9}},
+    {"step_id":"export", "title":"Export as CSV", "dependencies":["list"], "optional":true, "quota_cost":{"primary":6,"secondary":3}}
+  ]
+}

@@ -72,11 +72,60 @@ Each observed window reserves the larger of five percentage points or twice
 its latest observed drop. The smallest resulting margin selects a strategy.
 Above 30 points, prioritize dependencies. At 30 or below, narrow to a usable
 increment. At 10 or below, finish and test the current unit. With at most 5
-raw points remaining, verify and report immediately. Unknown quota sends no guidance and never clears a previous restriction.
+raw points remaining, verify and report immediately. Without a plan, unknown quota sends no guidance and never clears a previous restriction.
 A return to normal sends one short recovery message. These are heuristics. Window percentages have
 different denominators and cannot predict the cost of a particular task.
 
-This version asks the agent to revise its plan. It does not enforce tool
-decisions, persist a dependency graph, predict per-task costs, or guarantee
-completion. The MCP token-budget engine runs separately. Test on a disposable
-project before relying on these hooks.
+## Optional structured plans
+
+Preview the [sample plan](../examples/subscription_plan.json) without installing
+hooks. The first command uses synthetic readings. The second queries the
+signed-in Codex CLI without a model call. Antigravity also supports preview
+via `--agent antigravity`. Claude Code supplies readings through its status line.
+
+```bash
+./guardian plan examples/subscription_plan.json --remaining '{"primary":80,"secondary":22}'
+./guardian plan examples/subscription_plan.json --agent codex
+```
+
+The sample costs are illustrative. Estimate each step in **percentage points**
+per window, including tests. Codex uses primary and secondary. Claude uses
+five_hour and seven_day. Explicit costs require matching window names.
+A "*" key provides a fallback estimate for each other observed window.
+It cannot account for invisible windows. Estimates are supplied by the plan
+author. Guardian does not learn them or convert tokens into percentages.
+
+- **full** means all outstanding tasks fit the estimate.
+- **core** prioritizes required steps with all dependencies, then adds optional
+  work in file order when its remaining prerequisites also fit. Order optional
+  steps by importance. This is a greedy selection.
+- **blocked** means no viable selection. Review estimates and required scope.
+- **finish** allows only a current unit. **close** recommends verification now.
+- **unknown** means there is no reading. **complete** follows declared statuses.
+
+### Normal chat hooks
+
+Place a reviewed project-specific plan at `.guardian/subscription-plan.json`
+under the hook's working directory. Use stable, short step IDs and set
+`status` to `pending`, `in_progress` or `completed`. The agent or user updates
+this file after verification. Hooks recompute the next step on supported events
+and suppress identical guidance. A changed plan can add context even at high
+quota. This guidance is advisory. If no plan exists, the simpler threshold
+rules still apply. Protected mode uses a separate copy, so put the plan there.
+
+### MCP sessions
+
+Pass the steps from the plan to `guardian_start_session` with pending status.
+A step with `quota_cost` activates subscription planning. Use
+`guardian_next_step` with `agent` and the hook's `agent_session_id` (defaults
+to the MCP session ID). Both processes must share the same home directory.
+Missing or stale readings give no authorization to start work. Each next-step
+request uses the hook cache, with no additional model or quota calls.
+A separate token limit applies only if explicitly configured. Legacy plans
+without quota costs keep their original token-based policy.
+
+Use `guardian_complete_step` with `verify=true` for steps requiring pytest.
+MCP tracks progress in its checkpoints, independently of the file used by
+normal chat hooks. Choose one progress source to avoid conflicting guidance.
+Guardian cannot prevent actions outside its own tools, reserve provider
+capacity or guarantee completion. Test on a disposable project first.

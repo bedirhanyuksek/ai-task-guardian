@@ -5,6 +5,9 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 
 case "${1:-}" in
+  plan)
+    shift
+    exec python3 "${ROOT_DIR}/src/task_guardian/quota_plan.py" "$@" ;;
   protect|verify|verified|deliver)
     exec python3 "${ROOT_DIR}/src/task_guardian/protected.py" "$@" ;;
   install|uninstall|doctor)

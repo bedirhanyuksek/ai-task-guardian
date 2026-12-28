@@ -4,6 +4,16 @@
 
 > *Plan around usage limits and finish working increments.*
 
+## Try the planner locally
+
+```bash
+./guardian plan examples/subscription_plan.json --remaining '{"primary":80,"secondary":22}'
+```
+
+This offline example keeps storage, listing and CSV export and defers search.
+Use `--agent codex` instead of `--remaining` to preview the same estimates
+against your signed-in account. [How to use a plan with hooks or MCP](docs/SUBSCRIPTIONS.md#optional-structured-plans)
+
 ## Protect a working version (experimental)
 
 Run from this checkout with Python 3.11+ and Git on macOS or Linux.
@@ -41,7 +51,7 @@ Omit `--project` for the current directory. Use `./guardian doctor` to check
 the current project or `./guardian uninstall` to remove its handlers.
 For one client, use e.g. `./guardian install codex`. Add `--dry-run` to preview.
 
-Guardian makes no model calls. Outside protected mode it stays silent at normal quota and sends short
+Guardian makes no model calls. Without a structured plan or protected mode it stays silent at normal quota and sends short
 instructions when the strategy changes. Those instructions can consume context
 and affect the work the agent does. Net subscription savings are unmeasured.
 
