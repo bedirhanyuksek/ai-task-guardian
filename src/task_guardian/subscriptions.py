@@ -333,14 +333,14 @@ def configuration(agent, *, auto_plan=False):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("agent", choices=AGENTS)
-    parser.add_argument("event", choices=["config", "check", "advise", "status", "SessionStart",
+    parser.add_argument("event", choices=["config", "check", "status", "SessionStart",
                                          "PreInvocation", "UserPromptSubmit", "PostToolUse"])
     parser.add_argument("--auto-plan", action="store_true")
     args = parser.parse_args()
     if args.event == "config":
         print(json.dumps(configuration(args.agent, auto_plan=args.auto_plan), indent=2))
         return
-    if args.event in ("check", "advise"):
+    if args.event == "check":
         if args.agent == "claude":
             print("Claude requires statusLine input from a subscription session.")
             return
@@ -351,10 +351,6 @@ def main():
             values = windows(args.agent, read_live(args.agent), time.time())
         except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
             values = {}
-        if args.event == "advise":
-            mode, advice = strategy(values, {})
-            print(f"Guardian [{mode}] {advice}")
-            return
         print(f"Minimum remaining: {min(values.values()):.1f}%" if values else "Quota unknown")
         return
     result = handle(args.agent, args.event, json.load(sys.stdin),

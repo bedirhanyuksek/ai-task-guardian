@@ -5,7 +5,6 @@ from pathlib import Path
 import shutil
 import sys
 
-from .lite import manage_lite, START
 from .subscriptions import codex_read, configuration, save
 
 TARGETS = {
@@ -109,14 +108,6 @@ def manage(root, agent, action, dry_run, auto_plan=False):
     available = shutil.which(binary)
     if action == "install" and not available:
         raise ValueError(f"{binary} missing from PATH; install the signed-in CLI first")
-    if agent == "codex":
-        guidance = root / "AGENTS.md"
-        if guidance.is_file() and START in guidance.read_text():
-            if action == "doctor":
-                return "lite instructions present, no hook review required"
-            if action == "uninstall":
-                return manage_lite(root, action, dry_run)
-            raise ValueError("Remove Lite first with guardian uninstall --lite for this project")
     data = json.loads(path.read_text()) if path.exists() else {}
     original = json.dumps(data)
     if action == "doctor":
@@ -142,20 +133,10 @@ def main(argv=None):
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--auto-plan", action="store_true", help="Ask the existing agent to plan multi-step work")
-    parser.add_argument("--lite", action="store_true", help="Use Codex AGENTS.md guidance without hooks")
     args = parser.parse_args(argv)
     root = args.project.resolve()
     if not root.is_dir():
         parser.error("choose an existing project directory")
-    if args.lite:
-        if args.auto_plan or args.agents not in ([], ["codex"]):
-            parser.error("--lite supports only Codex without --auto-plan")
-        try:
-            print(manage_lite(root, args.action, args.dry_run))
-            return 0
-        except (ValueError, OSError) as exc:
-            print(f"codex: {exc}", file=sys.stderr)
-            return 1
     if set(args.agents) - TARGETS.keys():
         parser.error("choose codex, claude or antigravity")
     agents = args.agents or [a for a, (_, binary) in TARGETS.items()
@@ -168,6 +149,8 @@ def main(argv=None):
         try:
             result = manage(root, agent, args.action, args.dry_run, args.auto_plan)
             changed |= result != "unchanged"
+            if agent == "codex" and args.action == "install" and not args.dry_run and result != "unchanged":
+                print("Codex: review the two Guardian hooks via Review hooks or /hooks. Run guardian doctor to check trust.")
             print(f"{agent}: {result}")
         except (OSError, ValueError) as error:
             failed = True

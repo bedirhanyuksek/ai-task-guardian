@@ -4,25 +4,6 @@
 
 > *Plan around usage limits and finish working increments.*
 
-## Quick start for Codex without hook setup
-
-From this checkout on macOS or Linux with Python 3.11+ and a signed-in Codex CLI:
-
-```bash
-./guardian install --lite --project /path/to/app
-```
-
-Start a new chat in the target project. Lite adds a small section to
-`AGENTS.md` asking Codex to check quota before multi-step work and expensive
-milestones. No hook review is needed. The agent decides when to run the
-command and ordinary command approvals may still apply. Lite does not
-monitor each tool or maintain a structured plan. The instructions contain
-local paths. Review before sharing them.
-
-Use `./guardian doctor codex --project /path/to/app` to check setup.
-Remove Lite with `./guardian uninstall --lite --project /path/to/app`
-before switching to hooks. Keep the Guardian checkout at the same path.
-
 ## Agent-assisted planning (experimental)
 
 Install in a trusted project on macOS or Linux with Python 3.11+ and the

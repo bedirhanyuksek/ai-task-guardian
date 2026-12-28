@@ -4,22 +4,6 @@ The hooks use an existing signed-in client. Guardian makes no model requests and
 needs no API key. The client still consumes quota and follows its own billing
 settings. Disable overages in the client if you want included usage only.
 
-## Codex Lite
-
-Run `./guardian install --lite --project /path/to/project` for an advisory
-setup without hooks. This appends a marked section to AGENTS.md and
-does not change any Codex trust settings. When Codex follows it, the
-local command reads subscription windows and suggests a strategy.
-Command approvals and sandbox constraints still apply. There is no
-background polling or automatic plan tracking in Lite. Use a new session
-to load the instructions. A nested instructions file may affect behavior.
-
-Preview with `--dry-run`. To remove the exact marked section use
-`./guardian uninstall --lite --project /path/to/project`. An initially
-absent instructions file may remain empty. Modified sections, symlinks,
-existing Guardian project hooks and AGENTS.override.md prevent automatic
-installation. Avoid committing machine-specific paths to shared projects.
-
 ## Automatic setup
 
 Run `./guardian install --project /path/to/project` to configure clients found
