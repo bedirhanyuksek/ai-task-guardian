@@ -45,6 +45,12 @@ def build_shutdown_report(checkpoint: Checkpoint, *, resume_command: str = "") -
         )
         mandatory_pending = pending_count
 
+    if checkpoint.resource_snapshot.provider_name == "mock":
+        headline = "[Simulation] " + headline
+        honest_note = "Simülasyon sonucu. " + honest_note
+    elif any(not s.verification_required for s in checkpoint.completed_steps) and not pending_count:
+        honest_note = "Adımlar tamamlandı. Her adım için doğrulama zorunlu değildi."
+
     details_lines = [
         f"Tamamlanan görevler: {completed_count}",
         f"Bekleyen görevler: {pending_count}",

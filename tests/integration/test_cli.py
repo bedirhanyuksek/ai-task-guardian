@@ -153,3 +153,16 @@ def test_cli_setup_initializes_guardian_state(tmp_path: Path) -> None:
     assert res.exit_code == 0
     assert "Initialized AI Task Guardian" in res.stdout
     assert (tmp_path / ".guardian" / "guardian.db").exists()
+
+
+def test_resume_execute_cannot_simulate_real_session(tmp_path):
+    from task_guardian.mcp.server import GuardianMCPServer
+
+    GuardianMCPServer()._handle_start_session({
+        "project_root": str(tmp_path), "session_id": "live", "task_id": "feature",
+        "task_description": "Build feature", "steps": [{"step_id": "a", "title": "Build"}],
+    })
+    args = ["resume", "--project-root", str(tmp_path), "--session-id", "live"]
+    result = runner.invoke(app, [*args, "--execute"])
+    assert result.exit_code == 2 and "simulation only" in result.output
+    assert "Start step a" in runner.invoke(app, args).stdout

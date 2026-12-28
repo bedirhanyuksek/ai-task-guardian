@@ -118,9 +118,10 @@ class VerificationResult(BaseModel):
 
     @property
     def is_success(self) -> bool:
-        """True only when no tests failed and neither build nor lint failed."""
+        """Require positive evidence of a check and no failures."""
         return (
-            self.tests_failed == 0
+            (self.tests_passed > 0 or "passed" in (self.build_status, self.lint_status))
+            and self.tests_failed == 0
             and self.build_status != "failed"
             and self.lint_status != "failed"
         )

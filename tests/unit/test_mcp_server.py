@@ -161,6 +161,10 @@ def test_mcp_stateful_session_auto_transitions_and_resumes_across_restart(tmp_pa
     assert step1["allow_execution"] is True
     assert step1["step"]["step_id"] == "s1"
 
+    request = {"project_root": str(tmp_path), "session_id": "auto_sess", "step_id": "s1"}
+    skipped, is_err = _call_tool(server1, "guardian_complete_step", request)
+    assert is_err and "verify=true" in skipped["error"]
+    (tmp_path / "test_example.py").write_text("def test_example(): assert True")
     done1, is_err = _call_tool(
         server1,
         "guardian_complete_step",
@@ -168,6 +172,7 @@ def test_mcp_stateful_session_auto_transitions_and_resumes_across_restart(tmp_pa
             "project_root": str(tmp_path),
             "session_id": "auto_sess",
             "step_id": "s1",
+            "verify": True,
             "tokens_used": 3000,
             "files_touched": ["app.py"],
         },
@@ -207,6 +212,7 @@ def test_mcp_stateful_session_auto_transitions_and_resumes_across_restart(tmp_pa
             "project_root": str(tmp_path),
             "session_id": "auto_sess",
             "step_id": "s2",
+            "verify": True,
             "tokens_used": 2500,
         },
     )

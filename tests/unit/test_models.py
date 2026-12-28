@@ -53,3 +53,9 @@ def test_verification_result_is_success_flag() -> None:
     assert ok.is_success is True
     assert bad_test.is_success is False
     assert bad_build.is_success is False
+
+
+def test_unrun_checks_are_not_verification():
+    assert not VerificationResult().is_success
+    assert not VerificationResult(tests_skipped=4).is_success
+    assert VerificationResult(lint_status="passed").is_success

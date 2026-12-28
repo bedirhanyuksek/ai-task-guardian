@@ -146,7 +146,7 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_schema(
         "guardian_complete_step",
-        "Record step completion (optionally running verification), update token usage, and save an atomic checkpoint.",
+        "Complete the active step. Set verify=true to run pytest for verification-required steps.",
         {
             "project_root": {"type": "string"},
             "session_id": {"type": "string"},
@@ -483,6 +483,12 @@ class GuardianMCPServer:
         engine = self._get_or_recover_engine(root, session_id)
         step = engine.planner.get_step(step_id)
 
+        if step.status != TaskStatus.IN_PROGRESS:
+            raise ValueError("Request guardian_next_step before completing this step")
+        verify = args.get("verify", False)
+        if not isinstance(verify, bool) or (step.verification_required and not verify):
+            raise ValueError("This step requires verify=true to run pytest before completion")
+
         tokens_used = args.get("tokens_used")
         used = int(tokens_used) if tokens_used is not None else step.estimated_tokens
         input_tok = int(used * 0.6)
@@ -497,7 +503,7 @@ class GuardianMCPServer:
         if decision_note:
             engine.technical_decisions.append(decision_note)
 
-        if args.get("verify", False):
+        if verify:
             verification = VerificationRunner(root).run_pytest()
         else:
             verification = VerificationResult(
@@ -512,8 +518,9 @@ class GuardianMCPServer:
             estimated_tokens=step.estimated_tokens,
             confidence=ResourceConfidence.ESTIMATED,
         )
-        engine.tracker.record_step_outcome(success=verification.is_success)
-        if verification.is_success:
+        accepted = verification.is_success or (not verify and not step.verification_required)
+        engine.tracker.record_step_outcome(success=accepted)
+        if accepted:
             engine.planner.mark_completed(step_id, verification=verification)
 
         state = "completed" if not engine.planner.pending_steps else "running"

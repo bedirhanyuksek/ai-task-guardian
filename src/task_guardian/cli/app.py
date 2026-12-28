@@ -216,6 +216,9 @@ def run(
     resolved_root = project_root.resolve()
     task_id, task_description, steps = _load_plan(plan.resolve())
     adapter = _build_provider(provider, model=model)
+    if not isinstance(adapter, MockProvider) and any(s.verification_required for s in steps):
+        if not (verify_pytest or build_cmd or lint_cmd):
+            raise typer.BadParameter("Required checks need --verify-pytest, --build-cmd or --lint-cmd")
     sid = session_id or f"run_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
 
     config = GuardianConfig(project_root=resolved_root, session_budget_tokens=budget)
@@ -238,6 +241,7 @@ def run(
             _make_provider_executor(
                 adapter,
                 verify_runner=verify_runner,
+                simulate_passing_tests=isinstance(adapter, MockProvider),
                 run_pytest=verify_pytest,
                 build_cmd=build_cmd,
                 lint_cmd=lint_cmd,
@@ -290,6 +294,9 @@ def resume(
     if not ckpt.pending_steps:
         typer.echo("All steps are already completed; nothing left to execute.")
         return
+
+    if ckpt.resource_snapshot.provider_name != "mock":
+        raise typer.BadParameter("--execute is a simulation only. Resume non-mock work in its original client.")
 
     resume_budget = budget or ckpt.resource_snapshot.session_budget_tokens or base_config.session_budget_tokens
     resume_config = GuardianConfig(project_root=resolved_root, session_budget_tokens=resume_budget)
