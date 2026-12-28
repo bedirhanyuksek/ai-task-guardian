@@ -1,8 +1,31 @@
 # AI Task Guardian
 
-**Adaptive AI Execution & Intelligent Task Completion Engine**
+**Experimental alpha for Codex, Claude Code and Antigravity**
 
-> *Plan around usage limits and finish working increments.*
+Guardian helps coding agents decide what they can finish before a usage
+limit. It checks subscription windows, reserves capacity for verification
+and recommends a smaller working milestone when the whole plan no longer fits.
+
+**Evidence so far.** Live Codex quota reads and hook configuration have been
+tested locally. Claude Code and Antigravity use simulated inputs in tests.
+Real-world savings and completion rates are unmeasured. An agent can ignore
+guidance or run out of quota mid-step.
+
+## Try it in 30 seconds
+
+Run this in the checkout with Python 3.11+. No account, dependencies, or
+network access are needed.
+
+```bash
+python3 examples/replay_quota.py
+```
+
+The same backlog is evaluated against a synthetic decline in weekly quota.
+At 40% Guardian defers CSV export. At 31% it keeps storage and a usable task
+list together and defers search too. These decisions depend on the estimated
+costs and recent usage. The example simulates planning only.
+
+[Help test the alpha](CONTRIBUTING.md) · [Subscription setup](docs/SUBSCRIPTIONS.md) · [Protected mode](docs/PROTECTED.md)
 
 ## Agent-assisted planning (experimental)
 
@@ -72,35 +95,15 @@ Omit `--project` for the current directory. Use `./guardian doctor` to check
 the current project or `./guardian uninstall` to remove its handlers.
 For one client, use e.g. `./guardian install codex`. Add `--dry-run` to preview.
 
-Guardian makes no model calls. With auto-plan off and no structured plan or protected mode it stays silent at normal quota and sends short
-instructions when the strategy changes. Those instructions can consume context
-and affect the work the agent does. Net subscription savings are unmeasured.
-
-
-[Set up the subscription hooks](docs/SUBSCRIPTIONS.md) for Codex, Claude Code
-or Antigravity. They send adaptive planning guidance to the agent. Live quota
-reading has been checked with Codex. Claude Code and Antigravity have fixture
-tests only. No client hooks are installed by the MCP setup command.
-Completion is not guaranteed.
-
-AI Task Guardian is an open-source execution management engine designed to prevent AI coding agents and LLM workflows from leaving tasks half-finished when token, context, or rate limits tighten.
-
-## Key Features
-
-- **Adaptive Execution Engine**: Dynamically transitions across `normal`, `resource_optimization`, `completion_priority`, and `safe_shutdown` modes using budget runway, context window pressure, rate-limit headroom, and failure anomaly signals—with hysteresis and monotonic narrowing.
-- **Honest Resource Telemetry**: Strictly separates `exact`, `header_derived`, `estimated`, and `unknown` quota telemetry. Never fabricates unknown provider quotas and always reserves an untouched **Shutdown Reserve**.
-- **Atomic Smart Checkpointing**: Persists full project state (steps, modified files, Git diff patches, test results, technical decisions, resume instructions) using temp-file + `fsync` + `os.replace`, SHA-256 checksums, and SQLite WAL indexing.
-- **Corruption-Resilient Recovery**: Automatically detects tampered or truncated checkpoints and falls back to the latest valid checkpoint.
-- **Verification Gate**: Refuses to mark any verification-required step as `completed` if tests or builds fail.
-- **Modular Provider Adapters**: Includes `MockProvider` (offline simulation/testing), `AnthropicProvider`, and `OpenAIProvider` with explicit capability declarations.
-- **Typer CLI & MCP Server**: `guardian init`, `run`, `status`, `checkpoint`, `resume`, `report`, `demo`, `mcp`, and `mcp-config`.
+The subscription hooks make no additional model calls. Guidance and plan
+updates consume some context. Optional API providers are separate.
 
 ## Optional CLI demo
 
-After installing the dependencies, run the offline demo:
+Install the development dependencies from the repository root and run the offline demo.
 
 ```bash
-cd ai-task-guardian
+python3 -m pip install -e ".[dev]"
 ./guardian demo --budget 12000
 ```
 
@@ -109,13 +112,6 @@ Simulate a custom plan and resume with the mock provider:
 ```bash
 ./guardian run --plan examples/sample_plan.json --budget 8500
 ./guardian resume --execute --budget 25000
-```
-
-Optional editable install (exposes global `guardian` and `guardian-mcp` commands):
-
-```bash
-python3 -m pip install -e ".[dev]"
-pytest
 ```
 
 ## Optional MCP integration

@@ -8,9 +8,11 @@ from task_guardian import subscriptions as sub
 
 @pytest.fixture
 def project(tmp_path, monkeypatch):
-    for role in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{role}_NAME", "Test")
-        monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.invalid")
+    # Protected mode strips GIT_* variables before invoking Git.
+    # Keep the fixture independent of the contributor's global Git identity.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    (tmp_path / ".gitconfig").write_text("[user]\n name = Test\n email = test@example.invalid\n")
     source = tmp_path / "original"
     source.mkdir()
     p.git(source, "init", "-q")
