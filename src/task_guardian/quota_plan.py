@@ -39,8 +39,9 @@ def select(steps, current, previous=None, *, history=None):
         deps = task.get("dependencies", [])
         if not isinstance(deps, list) or not all(isinstance(dep, str) for dep in deps):
             raise ValueError(f"Invalid dependencies for {key}")
-        if type(task.get("optional", False)) is not bool:
-            raise ValueError(f"Invalid optional flag for {key}")
+        for flag in ("optional", "deliverable"):
+            if type(task.get(flag, False)) is not bool:
+                raise ValueError(f"Invalid {flag} flag for {key}")
         if task.get("status", "pending") not in ("pending", "in_progress", "completed"):
             raise ValueError(f"Unresolved status for {key}")
         graph[key] = deps
@@ -112,7 +113,25 @@ def select(steps, current, previous=None, *, history=None):
         return result("finish")
     required = [k for k in pending if not tasks[k].get("optional")]
     if not include(required):
-        return result("finish" if active else "blocked")
+        # Only explicitly usable outcomes can justify starting a partial plan.
+        # Charge every unfinished prerequisite before accepting a milestone.
+        if active:
+            # Re-evaluate the entire bundle including the active prerequisite.
+            selected.clear()
+            left.update(available)
+        for key in required:
+            if not tasks[key].get("deliverable") or key in selected:
+                continue
+            if active and active[0] not in bundle([key]):
+                continue
+            if include([key]) and active:
+                selected.remove(active[0])
+                selected.insert(0, active[0])
+                break
+        if active and not selected:
+            selected.extend(active)
+            return result("finish")
+        return result("partial" if selected else "blocked")
     for key in pending:
         if key not in selected:
             include([key])

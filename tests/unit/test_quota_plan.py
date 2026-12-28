@@ -70,3 +70,27 @@ def test_replan_when_file_changes_without_extra_poll(tmp_path, monkeypatch):
     assert "next: list" in str(fire())
     assert fire() == {}
     poll.assert_called_once()
+
+
+def test_partial_requires_a_whole_usable_milestone():
+    steps = [
+        {"step_id": "store", "quota_cost": {"*": 5}},
+        {"step_id": "list", "dependencies": ["store"], "quota_cost": {"*": 8}},
+        {"step_id": "sync", "dependencies": ["list"], "quota_cost": {"*": 30}},
+        {"step_id": "polish", "optional": True, "quota_cost": {"*": 1}},
+    ]
+    assert select(steps, {"weekly": 20})["mode"] == "blocked"
+    steps[1]["deliverable"] = True
+    partial = select(steps, {"weekly": 20})
+    assert partial["mode"] == "partial"
+    assert partial["selected"] == ["store", "list"]
+    assert partial["deferred"] == ["sync", "polish"]
+    assert not select(steps, {"weekly": 17})["selected"]
+    assert select(steps, {"weekly": 80})["mode"] == "full"
+    steps[0]["status"] = "in_progress"
+    assert select(steps, {"weekly": 20})["selected"] == ["store", "list"]
+    assert select(steps, {"weekly": 17})["mode"] == "finish"
+    steps[0]["status"] = "completed"
+    assert select(steps, {"weekly": 20})["selected"] == ["list"]
+    steps[1]["status"] = "completed"
+    assert select(steps, {"weekly": 20})["mode"] == "blocked"

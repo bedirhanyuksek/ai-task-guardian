@@ -134,6 +134,7 @@ TOOLS: list[dict[str, Any]] = [
             "steps": {
                 "type": "array", "items": {"type": "object"},
                 "description": "Steps with step_id, title, dependencies and optional flag. "
+                               "Set deliverable=true only for a separately usable outcome. "
                                "Supply quota_cost per window in points or cost_group for learned subscription costs.",
             },
             "session_budget_tokens": {

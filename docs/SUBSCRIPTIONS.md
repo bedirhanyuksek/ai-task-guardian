@@ -99,6 +99,10 @@ each new kind of work. Guardian never converts tokens into percentages.
 - **core** prioritizes required steps with all dependencies, then adds optional
   work in file order when its remaining prerequisites also fit. Order optional
   steps by importance. This is a greedy selection.
+- **partial** applies when the required scope exceeds the estimated budget.
+  Mark a step with `"deliverable": true` only if it yields a usable, testable
+  result together with its prerequisites. Guardian checks the whole bundle
+  before starting. Deferred requirements stay outstanding.
 - **blocked** means no viable selection. Review estimates and required scope.
 - **finish** allows only a current unit. **close** recommends verification now.
 - **unknown** means there is no reading. **complete** follows declared statuses.

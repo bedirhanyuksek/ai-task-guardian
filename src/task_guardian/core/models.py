@@ -85,6 +85,7 @@ class TaskStep(BaseModel):
     attempts: int = Field(default=0, ge=0)
     max_attempts: int = Field(default=3, ge=1)
     optional: bool = Field(default=False, strict=True)
+    deliverable: bool = Field(default=False, strict=True)
     cost_group: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]{1,64}$")
     quota_cost: dict[str, Annotated[float, Field(strict=True, gt=0, le=100)]] | None = None
     verification_required: bool = Field(default=True)
