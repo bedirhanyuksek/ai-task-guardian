@@ -8,13 +8,19 @@ import subprocess
 import time
 
 
+if __package__:
+    from .cost_history import History
+else:
+    from cost_history import History
+
+
 def capacity(current, previous):
     """Leave a verification margin in every window, never sum different windows."""
     return {key: max(0, value - max(5, 2 * max(0, previous.get(key, value) - value)))
             for key, value in current.items()}
 
 
-def select(steps, current, previous=None):
+def select(steps, current, previous=None, *, history=None):
     """Include required work and its prerequisites first, then optional bundles in order."""
     if not isinstance(steps, list) or not steps:
         raise ValueError("Expected a non-empty steps array")
@@ -46,11 +52,12 @@ def select(steps, current, previous=None):
     pending = [k for k in tasks if k not in done]
     available = capacity(current, previous or {})
     selected = []
+    learned = history.estimates(steps, current) if history else {}
 
     def result(mode):
         return {"mode": mode, "selected": selected,
                 "deferred": [k for k in pending if k not in selected],
-                "capacity": available}
+                "capacity": available, "learned": learned}
 
     if not pending:
         return result("complete")
@@ -76,6 +83,9 @@ def select(steps, current, previous=None):
         costs = dict.fromkeys(left, 0)
         for k in group:
             estimate = tasks[k].get("quota_cost")
+            prediction = learned.get(k, {}).get("points", {})
+            if estimate is None:
+                estimate = prediction
             if not isinstance(estimate, dict):
                 return False
             if "*" not in estimate and set(estimate) != set(left):
@@ -84,7 +94,7 @@ def select(steps, current, previous=None):
                 value = estimate.get(window, estimate.get("*"))
                 if type(value) not in (int, float) or not 0 < value <= 100:
                     return False
-                costs[window] += value
+                costs[window] += max(value, prediction.get(window, 0))
         if any(costs[w] > left[w] for w in left):
             return False
         for w in left:
@@ -112,7 +122,12 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--remaining", help="JSON object with remaining percentages")
     source.add_argument("--agent", choices=["codex", "antigravity"], help="Read live CLI quota")
+    parser.add_argument("--history-agent", choices=["codex", "claude", "antigravity"],
+                        help="Use this agent's local history for an offline preview")
+    parser.add_argument("--project", type=Path, default=Path.cwd(), help="Project whose history to read")
     args = parser.parse_args()
+    if args.agent and args.history_agent:
+        parser.error("--history-agent is for offline previews only")
     try:
         data = json.loads(args.plan.read_text())
         if args.agent:
@@ -125,7 +140,9 @@ def main():
                 parser.error("No live quota available. Check the signed-in CLI.")
         else:
             current = json.loads(args.remaining)
-        print(json.dumps(select(data["steps"], current), indent=2))
+        agent = args.agent or args.history_agent
+        history = History(args.project, agent) if agent else None
+        print(json.dumps(select(data["steps"], current, history=history), indent=2))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
 
