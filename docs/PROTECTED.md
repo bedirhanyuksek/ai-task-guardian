@@ -24,6 +24,36 @@ services, databases or files outside the copy. Avoid tests with side effects,
 network requests or model calls. Protecting the last revision requires local
 disk and test time, even with no agent quota remaining.
 
+## Require a usable feature
+
+Add ordered acceptance checks when a passing general suite alone would
+miss the requested behavior. Supply your own trusted commands. For example,
+a task list must persist items before search is useful.
+
+```bash
+./guardian protect --project /path/to/app --check "python3 checks/base.py" \
+  --milestone list "python3 checks/save_and_reload.py" \
+  --milestone search "python3 checks/search_saved_items.py"
+./guardian verified --project /path/to/app-guardian
+./guardian deliver --project /path/to/app-guardian --output /path/to/app-ready
+```
+
+Each command runs in a separate fresh export of the same commit, including
+at setup. Each has its own timeout. Checks stop at the first failure.
+A pending feature is expected during development. The general check can
+succeed while no feature is ready. Use lowercase IDs of up to 48 characters,
+starting with a letter or digit and optionally containing underscores or
+hyphens. Keep checks fast and use independent acceptance scripts when possible.
+
+With milestones configured, delivery requires at least the first milestone.
+The default is the latest passing commit for the highest stage ever reached.
+If search later breaks, the prior working search version remains available.
+Use `deliver --milestone list` with the same project and a new output path to
+choose the latest passing list revision explicitly. This exports the entire
+commit, including any unrelated changes. Review the result before sharing.
+Only the configured checks establish acceptance. A plan status by itself
+cannot advance a milestone.
+
 ## Work in the copy
 
 Open the printed path. Authorize small local commits if appropriate. For each
@@ -40,7 +70,7 @@ baseline checked at setup. Only a passing descendant advances
 return success even if its post-commit check fails. Inspect
 `.git/guardian/last-check.log` and run `./guardian verified --project PATH`
 from the Guardian checkout. This compares HEAD and tracked edits against the
-saved revision. Untracked files are excluded. Recheck HEAD with
+default delivery and reports each configured milestone. Untracked files are excluded. Recheck HEAD with
 `./guardian verify --project PATH`. If the baseline failed, no revision is
 available until verification succeeds. A failed setup can leave a copy on
 disk. Guardian never overwrites it.
