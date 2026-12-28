@@ -32,6 +32,14 @@ app = typer.Typer(
 )
 
 
+@app.command("open")
+def open_dashboard(project: Path = typer.Option(Path.cwd(), "--project"),
+                   port: int = typer.Option(8765, "--port")) -> None:
+    """Launch the local dashboard in your browser."""
+    from task_guardian.dashboard import main
+    main(["--open", "--project", str(project), "--port", str(port)])
+
+
 @app.command("monitor")
 def monitor(project: Path = typer.Option(Path.cwd(), "--project"),
             watch: bool = typer.Option(False, "--watch")) -> None:

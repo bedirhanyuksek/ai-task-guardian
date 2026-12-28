@@ -46,8 +46,12 @@ Deferred requirements stay open. The agent must follow the instructions.
 
 ## Local dashboard
 
-Run `./guardian dashboard --project /path/to/app` and open the printed
-loopback URL. The Turkish dashboard refreshes every five seconds while open.
+Run `./guardian open --project /path/to/app` to open the dashboard directly
+in your default browser. From an installed CLI use `guardian open` in the
+target project. An existing server for this project on the requested port
+is reused. If the port belongs to another project, Guardian picks a free
+one and prints its URL. To serve without opening a browser, run
+`./guardian dashboard --project /path/to/app`. The Turkish dashboard refreshes every five seconds while open.
 Press Ctrl+C in the server terminal to stop it. Use `--port 0` to choose
 an available port. The server only reads project and hook state. It makes
 no quota calls. Local processes can read the dashboard while it runs.
