@@ -41,12 +41,15 @@ def subscription_setup(
     project: Path = typer.Option(Path.cwd(), "--project"),
     dry_run: bool = typer.Option(False, "--dry-run"),
     auto_plan: bool = typer.Option(False, "--auto-plan"),
+    lite: bool = typer.Option(False, "--lite"),
 ) -> None:
     from task_guardian.hook_setup import main
 
     args = [ctx.info_name, *(agents or []), "--project", str(project)]
     if dry_run:
         args.append("--dry-run")
+    if lite:
+        args.append("--lite")
     if auto_plan:
         args.append("--auto-plan")
     raise typer.Exit(main(args))

@@ -25,11 +25,15 @@ CACHE_SECONDS = 30
 
 
 def codex_usage():
+    return codex_read("account/rateLimits/read")
+
+
+def codex_read(method, params=None):
     requests = [
         {"id": 1, "method": "initialize", "params": {
             "clientInfo": {"name": "task_guardian", "version": "0.1.0"}}},
         {"method": "initialized"},
-        {"id": 2, "method": "account/rateLimits/read"},
+        {"id": 2, "method": method, **({"params": params} if params is not None else {})},
     ]
     with subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as proc:
@@ -329,14 +333,14 @@ def configuration(agent, *, auto_plan=False):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("agent", choices=AGENTS)
-    parser.add_argument("event", choices=["config", "check", "status", "SessionStart",
+    parser.add_argument("event", choices=["config", "check", "advise", "status", "SessionStart",
                                          "PreInvocation", "UserPromptSubmit", "PostToolUse"])
     parser.add_argument("--auto-plan", action="store_true")
     args = parser.parse_args()
     if args.event == "config":
         print(json.dumps(configuration(args.agent, auto_plan=args.auto_plan), indent=2))
         return
-    if args.event == "check":
+    if args.event in ("check", "advise"):
         if args.agent == "claude":
             print("Claude requires statusLine input from a subscription session.")
             return
@@ -347,6 +351,10 @@ def main():
             values = windows(args.agent, read_live(args.agent), time.time())
         except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
             values = {}
+        if args.event == "advise":
+            mode, advice = strategy(values, {})
+            print(f"Guardian [{mode}] {advice}")
+            return
         print(f"Minimum remaining: {min(values.values()):.1f}%" if values else "Quota unknown")
         return
     result = handle(args.agent, args.event, json.load(sys.stdin),

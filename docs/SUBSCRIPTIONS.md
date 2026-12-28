@@ -4,6 +4,22 @@ The hooks use an existing signed-in client. Guardian makes no model requests and
 needs no API key. The client still consumes quota and follows its own billing
 settings. Disable overages in the client if you want included usage only.
 
+## Codex Lite
+
+Run `./guardian install --lite --project /path/to/project` for an advisory
+setup without hooks. This appends a marked section to AGENTS.md and
+does not change any Codex trust settings. When Codex follows it, the
+local command reads subscription windows and suggests a strategy.
+Command approvals and sandbox constraints still apply. There is no
+background polling or automatic plan tracking in Lite. Use a new session
+to load the instructions. A nested instructions file may affect behavior.
+
+Preview with `--dry-run`. To remove the exact marked section use
+`./guardian uninstall --lite --project /path/to/project`. An initially
+absent instructions file may remain empty. Modified sections, symlinks,
+existing Guardian project hooks and AGENTS.override.md prevent automatic
+installation. Avoid committing machine-specific paths to shared projects.
+
 ## Automatic setup
 
 Run `./guardian install --project /path/to/project` to configure clients found
@@ -14,7 +30,11 @@ The installer rewrites JSON formatting, so review any changes before committing.
 Keep the checkout and Python interpreter at their original paths.
 
 Use `./guardian doctor --project /path/to/project` to check registration and
-CLI availability. This does not test authentication, hook trust or quota.
+CLI availability. For Codex, doctor also queries the local app server's hooks/list method.
+It compares both event names, exact commands and project file paths.
+Unavailable or incomplete results leave trust unconfirmed.
+Trust does not prove hook execution in a running conversation.
+Doctor does not test quota or authentication.
 Run `./guardian uninstall --project /path/to/project` before moving the checkout.
 It removes matching handlers and may leave an empty JSON object.
 
