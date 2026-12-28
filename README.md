@@ -81,7 +81,20 @@ not proof it followed the instructions.
 
 ```bash
 ./guardian monitor --project /path/to/app --watch
+./guardian monitor --project /path/to/app --audit
 ```
+
+Audit reads local files only. It counts guidance messages and UTF-8 bytes
+since the first recorded emission with this version. Silent hooks and status
+lines add nothing. Legacy sessions may only have a last message. These
+counters exclude model replies, plan edits and repeated context processing.
+Bytes cannot be converted to subscription cost.
+
+Account drops are percentage points across adjacent retained readings less
+than five minutes apart. Gaps, missing windows and visible increases are
+skipped. Counter and sample periods can differ. Other chats share the same
+quota, so overlapping sessions must never be added together or attributed
+to Guardian. A single reading gives no consumption estimate.
 
 The terminal refreshes local files every five seconds until Ctrl+C.
 Omit `--watch` for one snapshot. No background service or provider query is

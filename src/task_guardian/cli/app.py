@@ -42,10 +42,12 @@ def open_dashboard(project: Optional[Path] = typer.Option(None, "--project"),
 
 @app.command("monitor")
 def monitor(project: Path = typer.Option(Path.cwd(), "--project"),
-            watch: bool = typer.Option(False, "--watch")) -> None:
+            watch: bool = typer.Option(False, "--watch"),
+            audit: bool = typer.Option(False, "--audit")) -> None:
     """View the latest local subscription observations."""
     from task_guardian.monitor import main
-    main(["--project", str(project)] + (["--watch"] if watch else []))
+    main(["--project", str(project)] + (["--watch"] if watch else [])
+         + (["--audit"] if audit else []))
 
 
 @app.command("install", help="Install local subscription hooks for detected or named agents.")

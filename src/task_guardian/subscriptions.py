@@ -324,6 +324,13 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
             save(path, state)
         return {}
     message = " ".join(messages)
+    # Count emitted context only, without logging prompts or forcing silent writes.
+    counts = state.get("guidance_counts", {})
+    if counts.get("project") != state["project"]:
+        counts = {"project": state["project"], "since": now, "messages": 0, "bytes": 0}
+    counts["messages"] += 1
+    counts["bytes"] += len(message.encode("utf-8"))
+    state["guidance_counts"] = counts
     state["last_guidance"] = {"at": now, "message": message}
     save(path, state)
     if agent == "antigravity":

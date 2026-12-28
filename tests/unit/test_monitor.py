@@ -64,3 +64,40 @@ def test_dashboard_samples_are_bounded_and_guidance_is_saved(tmp_path, monkeypat
     assert len(row["samples"]) == 240
     assert row["guidance"]["at"] == 100
     assert "[close]" in row["guidance"]["message"]
+
+
+def test_audit_counts_only_emitted_guidance(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    poll = Mock(side_effect=[{"rateLimits": {"primary": {"usedPercent": used}}}
+                             for used in (20, 97)])
+    monkeypatch.setattr(hooks, "read_live", poll)
+    event = {"session_id": "audit", "cwd": str(tmp_path), "prompt": "private input"}
+    cache = tmp_path / "cache"
+    first, silent, last = [
+        hooks.handle("codex", "UserPromptSubmit", event, cache, t, auto_plan=True)
+        for t in (100, 101, 135)
+    ]
+    assert silent == {}
+    size = sum(len(r["hookSpecificOutput"]["additionalContext"].encode()) for r in (first, last))
+    report = display(tmp_path, cache, 140, audit=True)
+    assert f"2 messages, {size} UTF-8 bytes" in report
+    assert "1/1 intervals" in report and "77 pp" in report
+    assert poll.call_count == 2
+    path = hooks.cache_path(cache, "codex", "audit")
+    assert "private input" not in path.read_text()
+    legacy = json.loads(path.read_text())
+    del legacy["guidance_counts"]
+    path.write_text(json.dumps(legacy))
+    assert "total unknown" in display(tmp_path, cache, 140, audit=True)
+
+
+def test_audit_ignores_resets_gaps_and_incomplete_pairs():
+    from task_guardian.monitor import observed_drops
+
+    assert observed_drops([[1, {"weekly": 5}]]) == ({}, 0)
+    assert observed_drops([
+        [1, {"weekly": 5}], [2, {"weekly": 100}], [302, {"weekly": 70}],
+        [303, {}], [304, {"weekly": 68}], [305, {"weekly": 60, "short": 55}],
+        [306, {"weekly": 59, "short": 53}],
+    ]) == ({"weekly": 1, "short": 2}, 1)
