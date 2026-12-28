@@ -101,3 +101,26 @@ def test_audit_ignores_resets_gaps_and_incomplete_pairs():
         [303, {}], [304, {"weekly": 68}], [305, {"weekly": 60, "short": 55}],
         [306, {"weekly": 59, "short": 53}],
     ]) == ({"weekly": 1, "short": 2}, 1)
+
+
+def test_monitor_focus_and_old_complete_plan(tmp_path, monkeypatch):
+    cache = tmp_path / "cache"
+    monkeypatch.setattr(hooks, "read_live", lambda _: {
+        "rateLimits": {"primary": {"usedPercent": 88, "resetsAt": 900}}})
+    for session, at in [("older", 100), ("current", 200)]:
+        hooks.handle("codex", "UserPromptSubmit", {"cwd": str(tmp_path), "session_id": session},
+                     cache, at)
+    key = hooks.cache_path(cache, "codex", "current").name
+    old = hooks.cache_path(cache, "codex", "older").name[:8]
+    plan = tmp_path / ".guardian/plans" / (key[:20] + ".json")
+    plan.parent.mkdir(parents=True)
+    plan.write_text(json.dumps({"steps": [{"step_id": "old-task", "status": "completed"}]}))
+    view = display(tmp_path, cache, 205)
+    assert "Current request status unknown" in view and "old-task" not in view
+    assert old in view and "Earlier readings" in view
+    assert "Last guidance" in view and "resets" in view
+    assert view.count("12.0%") == 1
+    focused = display(tmp_path, cache, 205, session=key[:8])
+    assert "old-task" in focused and old not in focused
+    assert "STALE" in display(tmp_path, cache, 205, session=old)
+    assert "No matching" in display(tmp_path, cache, 205, session="unknown")

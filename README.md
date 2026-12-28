@@ -84,6 +84,12 @@ not proof it followed the instructions.
 ./guardian monitor --project /path/to/app --audit
 ```
 
+The monitor expands the newest reading per agent and other recent sessions.
+Use `--session ID` with the eight-character ID to focus on one chat, including
+its saved steps. Combine it with `--watch` to keep that chat selected.
+The saved plan timestamp and last guidance can refer to earlier requests.
+A completed plan does not establish that the current request finished.
+
 Audit reads local files only. It counts guidance messages and UTF-8 bytes
 since the first recorded emission with this version. Silent hooks and status
 lines add nothing. Legacy sessions may only have a last message. These

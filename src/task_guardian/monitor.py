@@ -4,6 +4,8 @@ from datetime import datetime
 import json
 from pathlib import Path
 import re
+import shutil
+import textwrap
 import sys
 import time
 
@@ -50,6 +52,7 @@ def sessions(root, directory, now, *, audit=False):
             plan = manual
         if plan.is_file():
             try:
+                row["plan_at"] = plan.stat().st_mtime
                 steps = json.loads(plan.read_text())["steps"]
                 history = History(root, agent, directory) if agent != "unknown" else None
                 result = session_plan(root, steps, values, previous, state, history)
@@ -103,31 +106,82 @@ def audit_lines(row):
     return lines
 
 
-def display(root, directory, now, *, audit=False):
+def age_label(seconds):
+    if seconds < 0:
+        return "clock mismatch"
+    if seconds < 60:
+        return f"{int(seconds)}s ago"
+    if seconds < 3600:
+        return f"{int(seconds // 60)}m ago"
+    return f"{int(seconds // 3600)}h {int(seconds % 3600 // 60)}m ago"
+
+
+def clean(value):
+    return "".join(c for c in str(value) if c.isprintable())
+
+
+def display(root, directory, now, *, audit=False, session=None):
     rows = sessions(root, directory, now, audit=audit)
     protected = (root / ".git/guardian/settings.json").is_file()
-    lines = [f"GUARDIAN   {root.name}    {datetime.fromtimestamp(now):%H:%M:%S}",
-             f"Local snapshots  |  Protected setup: {'yes' if protected else 'no'}"]
+    width = min(76, max(40, shutil.get_terminal_size().columns - 2))
+    lines = [f"GUARDIAN  /  {clean(root.name)}    {datetime.fromtimestamp(now):%H:%M:%S}",
+             f"Local records   ·   Protection {'on' if protected else 'off'}"]
+    if session:
+        rows = [row for row in rows if row["session"] == session]
     if not rows:
-        lines.append("No matching hook observation yet. Check guardian doctor and the project path.")
+        lines.append("No matching hook observation. Check guardian doctor, project and session.")
+    # Show the newest reading per agent and keep concurrent recent sessions visible.
+    older = []
+    seen = set()
     for row in rows:
-        age = int(now - row["at"])
+        agent = clean(row["agent"])
+        if not audit and not session and agent in seen and row["stale"]:
+            older.append(row)
+            continue
+        seen.add(agent)
         label = "STALE" if row["stale"] else "recent"
         if not row["values"]:
             label = "unavailable"
-        lines += ["", f"{row['agent']}  {row['session']}   {label}  ({age}s ago)"]
+        age = age_label(now - row["at"])
+        lines += ["", "─" * width, f"{agent}  {row['session']}   ·   {label}   ·   {age}"]
         values = row["values"]
         if not values and row["last"]:
             values = row["last"]["values"]
-            lines.append(f"  Last successful reading ({int(now - row['last']['at'])}s ago)")
+            lines.append(f"  Last successful reading ({age_label(now - row['last']['at'])})")
         for key, value in values.items():
-            key = {300: "5 hours", 10080: "weekly"}.get(row["minutes"].get(key), key)
-            key = "".join(c for c in key if c.isprintable())[:48]
-            filled = int(value / 5)
-            lines.append(f"  {key:14} [{'#'*filled}{'.'*(20-filled)}] {value:5.1f}% left")
-        done = sum(status == "completed" for _, status in row["tasks"])
-        lines.append(f"  Quota mode: {row['mode']}  |  Plan: {row['plan']}  |  "
-                     f"Reported done: {done}/{len(row['tasks'])}")
+            name = {300: "5 hours", 10080: "weekly"}.get(row["minutes"].get(key), key)
+            reset = row["resets"].get(key)
+            suffix = ""
+            if type(reset) in (int, float) and 0 < reset - now < 366 * 86400:
+                suffix = f"   resets {datetime.fromtimestamp(reset):%d %b %H:%M}"
+            elif reset and type(reset) in (int, float) and reset <= now:
+                suffix = "   reset passed"
+            n = 18 if width >= 60 else 10
+            filled = int(n * value / 100)
+            bar = "█" * filled + "░" * (n - filled)
+            meter = f"  {clean(name)[:24]:9} {bar}  {value:5.1f}%"
+            lines.append(meter + ("\n " if len(meter + suffix) > width else "") + suffix)
+        lines.append(f"  Quota: {row['mode']}   ·   Plan: {row['plan']}")
+        guidance = row["guidance"]
+        if guidance and not audit:
+            when = datetime.fromtimestamp(guidance["at"])
+            message = clean(guidance["message"])
+            if message.startswith("Guardian: only for multi-step"):
+                _, separator, advice = message.partition("Guardian [")
+                message = "Plan requested for multi-step work."
+                if separator:
+                    message += " [" + advice
+            lines.append(f"  Last guidance  {when:%H:%M:%S}")
+            lines.extend(textwrap.wrap(message, width=width, initial_indent="    ",
+                                       subsequent_indent="    ", max_lines=3, placeholder="…"))
+        if row["tasks"]:
+            done = sum(status == "completed" for _, status in row["tasks"])
+            when = datetime.fromtimestamp(row["plan_at"])
+            lines.append(f"  Saved plan  {when:%d %b %H:%M}   ·   {done}/{len(row['tasks'])} reported")
+            if row["plan"] == "complete":
+                lines.append("  Saved plan finished. Current request status unknown.")
+                if not session and not audit:
+                    lines.append(f"  View steps with --session {row['session']}")
         if "verified" in row:
             lines.append("  Accepted at HEAD: " + (", ".join(row["verified"]) or "none"))
             if row["milestone"]:
@@ -135,10 +189,17 @@ def display(root, directory, now, *, audit=False):
         if audit:
             lines.extend(audit_lines(row))
             continue
+        if not session and row["plan"] == "complete":
+            continue
         for step, status in row["tasks"]:
             if status == "pending" and step in row["deferred"]:
                 status = "deferred"
-            lines.append(f"  {status:14} {step}")
+            icon = {"completed": "✓", "in_progress": "›", "pending": "○", "deferred": "–"}[status]
+            lines.append(f"  {icon} {step}   {status}")
+    if older:
+        lines += ["", "Earlier readings  ·  use --session ID"]
+        for row in older:
+            lines.append(f"  {row['session']}   {clean(row['agent'])}   {age_label(now - row['at'])}   {row['plan']}")
     lines += ["", "Shared quota includes other chats. Task status is agent-reported."]
     if audit:
         lines += ["pp = percentage points across retained readings, excluding gaps >= 5 min,",
@@ -152,6 +213,7 @@ def main(argv=None):
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument("--watch", action="store_true", help="Refresh local files every 5 seconds")
     parser.add_argument("--audit", action="store_true", help="Show quota intervals and emitted context")
+    parser.add_argument("--session", help="Focus on one eight-character monitor ID")
     args = parser.parse_args(argv)
     root = args.project.resolve()
     if not root.is_dir():
@@ -160,7 +222,7 @@ def main(argv=None):
         while True:
             if args.watch and sys.stdout.isatty():
                 print("\033[2J\033[H", end="")
-            print(display(root, Path.home() / ".guardian/subscriptions", time.time(), audit=args.audit), flush=True)
+            print(display(root, Path.home() / ".guardian/subscriptions", time.time(), audit=args.audit, session=args.session), flush=True)
             if not args.watch:
                 break
             time.sleep(5)
