@@ -40,12 +40,15 @@ def subscription_setup(
     agents: Optional[list[str]] = typer.Argument(None, help="codex claude antigravity"),
     project: Path = typer.Option(Path.cwd(), "--project"),
     dry_run: bool = typer.Option(False, "--dry-run"),
+    auto_plan: bool = typer.Option(False, "--auto-plan"),
 ) -> None:
     from task_guardian.hook_setup import main
 
     args = [ctx.info_name, *(agents or []), "--project", str(project)]
     if dry_run:
         args.append("--dry-run")
+    if auto_plan:
+        args.append("--auto-plan")
     raise typer.Exit(main(args))
 
 

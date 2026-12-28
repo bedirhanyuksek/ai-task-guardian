@@ -14,9 +14,10 @@ TARGETS = {
 }
 
 
-def edit(data, agent, remove):
+def edit(data, agent, remove, auto_plan=False):
     """Merge exact handlers only. Refuse to take over a custom status line."""
-    spec = configuration(agent)
+    spec = configuration(agent, auto_plan=auto_plan)
+    alternate = configuration(agent, auto_plan=not auto_plan)
     if not isinstance(data, dict):
         raise ValueError("expected a JSON object")
     if agent == "antigravity":
@@ -24,6 +25,12 @@ def edit(data, agent, remove):
             if remove:
                 del data["guardian"]
             return True
+        if data.get("guardian") == alternate["guardian"]:
+            if remove:
+                del data["guardian"]
+            else:
+                data.update(spec)
+            return False
         if "guardian" in data:
             raise ValueError("existing guardian entry differs; review manually")
         if not remove:
@@ -49,6 +56,11 @@ def edit(data, agent, remove):
         groups = hooks.get(event, [])
         if not isinstance(groups, list):
             raise ValueError(f"expected an array for {event}")
+        for other in alternate["hooks"][event]:
+            if other in groups:
+                groups.remove(other)
+                if not groups and remove:
+                    del hooks[event]
         for item in additions:
             if item not in groups:
                 complete = False
@@ -65,7 +77,7 @@ def edit(data, agent, remove):
     return complete
 
 
-def manage(root, agent, action, dry_run):
+def manage(root, agent, action, dry_run, auto_plan=False):
     relative, binary = TARGETS[agent]
     path = root / relative
     if path.is_symlink() or path.parent.is_symlink():
@@ -75,9 +87,12 @@ def manage(root, agent, action, dry_run):
         raise ValueError(f"{binary} missing from PATH; install the signed-in CLI first")
     data = json.loads(path.read_text()) if path.exists() else {}
     original = json.dumps(data)
-    installed = edit(data, agent, action == "uninstall")
     if action == "doctor":
-        return f"{'configured' if installed else 'not configured'}, {available or binary + ' missing from PATH'}"
+        planning = edit(json.loads(original), agent, False, True)
+        installed = planning or edit(data, agent, False)
+        mode = " (auto-plan)" if planning else ""
+        return f"{'configured' if installed else 'not configured'}{mode}, {available or binary + ' missing from PATH'}"
+    edit(data, agent, action == "uninstall", auto_plan)
     if json.dumps(data) == original:
         return "unchanged"
     if not dry_run:
@@ -91,6 +106,7 @@ def main(argv=None):
     parser.add_argument("agents", nargs="*", help="codex claude antigravity (default: auto)")
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--auto-plan", action="store_true", help="Ask the existing agent to plan multi-step work")
     args = parser.parse_args(argv)
     root = args.project.resolve()
     if not root.is_dir():
@@ -104,7 +120,7 @@ def main(argv=None):
     failed = False
     for agent in agents:
         try:
-            print(f"{agent}: {manage(root, agent, args.action, args.dry_run)}")
+            print(f"{agent}: {manage(root, agent, args.action, args.dry_run, args.auto_plan)}")
         except (OSError, ValueError) as error:
             failed = True
             print(f"{agent}: {error}", file=sys.stderr)

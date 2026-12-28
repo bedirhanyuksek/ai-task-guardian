@@ -81,3 +81,52 @@ def test_parallel_tools(tmp_path, monkeypatch):
             "antigravity", "PreInvocation", {"conversationId": "x"}, tmp_path, 1), range(16)))
     assert sum(bool(r) for r in results) == 1
     read.assert_called_once()
+
+
+@pytest.mark.parametrize("agent", sub.AGENTS)
+def test_auto_plan_intro_and_session_scope(tmp_path, monkeypatch, agent):
+    import re
+    from unittest.mock import Mock
+
+    read = Mock(return_value={"remainingPercent": 23, "rateLimits": {"primary": {"usedPercent": 77}}})
+    monkeypatch.setattr(sub, "read_live", read)
+    event = "SessionStart" if agent == "antigravity" else "UserPromptSubmit"
+
+    def run(session):
+        payload = {"cwd": str(tmp_path), "session_id": session}
+        if agent == "claude":
+            payload["rate_limits"] = {"seven_day": {"used_percentage": 77}}
+            sub.handle(agent, "status", payload, tmp_path / "cache", 101)
+        return sub.handle(agent, event, payload, tmp_path / "cache", 102, auto_plan=True)
+
+    first = str(run("chat-a"))
+    relative = re.search(r"\.guardian/plans/[a-f0-9]+\.json", first).group()
+    assert "multi-step" in first
+    assert run("chat-a") == {}
+    plan = tmp_path / relative
+    plan.parent.mkdir(parents=True)
+    plan.write_text(json.dumps({"steps": [
+        {"step_id": "list", "deliverable": True, "quota_cost": {"*": 10}},
+        {"step_id": "sync", "dependencies": ["list"], "quota_cost": {"*": 20}},
+    ]}))
+    assert "[partial] next: list" in str(run("chat-a"))
+    assert run("chat-a") == {}
+    other = str(run("chat-b"))
+    assert relative not in other and "multi-step" in other
+    assert read.call_count == (0 if agent == "claude" else 2)
+
+
+def test_auto_plan_respects_close_and_manual_plans(tmp_path, monkeypatch):
+    monkeypatch.setattr(sub, "read_live", lambda _: {"remainingPercent": 3})
+    payload = {"cwd": str(tmp_path), "conversationId": "example"}
+    def fire(t):
+        return str(sub.handle("antigravity", "PreInvocation", payload,
+                              tmp_path / "cache", t, auto_plan=True))
+    close = fire(10)
+    assert "[close]" in close and "multi-step" not in close
+    manual = tmp_path / ".guardian" / "subscription-plan.json"
+    manual.parent.mkdir()
+    manual.write_text(json.dumps({"steps": [{"step_id": "custom", "quota_cost": {"*": 1}}]}))
+    monkeypatch.setattr(sub, "read_live", lambda _: {"remainingPercent": 80})
+    recovered = fire(50)
+    assert "next: custom" in recovered and "multi-step" not in recovered

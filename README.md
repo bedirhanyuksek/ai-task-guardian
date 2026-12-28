@@ -4,6 +4,23 @@
 
 > *Plan around usage limits and finish working increments.*
 
+## Agent-assisted planning (experimental)
+
+Install in a trusted project on macOS or Linux with Python 3.11+ and the
+signed-in agent CLI on PATH. Choose `codex`, `claude` or `antigravity`.
+
+```bash
+./guardian install codex --auto-plan --project /path/to/app
+```
+
+Start a new session, review hook permissions and describe the feature normally.
+Guardian asks your existing agent to split multi-step work into usable increments
+and estimate costs. When the agent writes its plan, Guardian checks the remaining
+quota and recommends what to finish first. If the whole request cannot fit,
+it can select an independently usable milestone with all its prerequisites.
+Deferred requirements stay open. The agent must follow the instructions.
+[How auto-plan works and what it costs](docs/SUBSCRIPTIONS.md#agent-assisted-planning)
+
 ## Try the planner locally
 
 ```bash
@@ -55,7 +72,7 @@ Omit `--project` for the current directory. Use `./guardian doctor` to check
 the current project or `./guardian uninstall` to remove its handlers.
 For one client, use e.g. `./guardian install codex`. Add `--dry-run` to preview.
 
-Guardian makes no model calls. Without a structured plan or protected mode it stays silent at normal quota and sends short
+Guardian makes no model calls. With auto-plan off and no structured plan or protected mode it stays silent at normal quota and sends short
 instructions when the strategy changes. Those instructions can consume context
 and affect the work the agent does. Net subscription savings are unmeasured.
 

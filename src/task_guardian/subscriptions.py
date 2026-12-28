@@ -149,7 +149,7 @@ def cached_reading(agent, session):
     return {}
 
 
-def handle(agent, event, payload, directory, now):
+def handle(agent, event, payload, directory, now, *, auto_plan=False):
     session = payload.get("session_id") or payload.get("conversationId")
     if not session:
         return {} if event != "status" else "Guardian: unknown"
@@ -158,7 +158,7 @@ def handle(agent, event, payload, directory, now):
     # Parallel tool completions must not duplicate a poll or a notification.
     with path.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        return update(agent, event, payload, path, now)
+        return update(agent, event, payload, path, now, auto_plan=auto_plan)
 
 
 def observe_progress(history, steps, state, values):
@@ -184,8 +184,7 @@ def observe_progress(history, steps, state, values):
     return changed
 
 
-def plan_message(root, values, previous, state, history):
-    path = root / ".guardian" / "subscription-plan.json"
+def plan_message(path, values, previous, state, history):
     if not path.is_file():
         state.pop("observing", None)
         if state.pop("plan_message", None):
@@ -210,8 +209,8 @@ def plan_message(root, values, previous, state, history):
             message = "Guardian: plan exhausted. Verify the delivery."
         else:
             steps = plan["selected"]
-            message = (f"Guardian [{mode}] next: {steps[0]}. "
-                       f"Follow .guardian/subscription-plan.json. "
+            scope = "Report deferred requirements. " if mode == "partial" else ""
+            message = (f"Guardian [{mode}] next: {steps[0]}. {scope}"
                        f"Selected: {', '.join(steps[:8])}. "
                        f"Deferred: {len(plan['deferred'])}. Set in_progress before work, completed after checks.")
     except (ValueError, TypeError, KeyError, OSError):
@@ -223,7 +222,19 @@ def plan_message(root, values, previous, state, history):
     return message
 
 
-def update(agent, event, payload, path, now):
+def planning_instruction(relative):
+    return (
+        f"Guardian: only for multi-step implementation, write local {relative} before edits. "
+        'JSON {"steps":[{"step_id":"list","cost_group":"small-ui","quota_cost":{"*":5},'
+        '"dependencies":[],"optional":false,"deliverable":true}]}. '
+        "Replace example with actual small tested increments and conservative estimated quota points. "
+        "Mark only independently usable outcomes deliverable. Keep requirements mandatory. "
+        "Follow quota guidance, update status in_progress then completed after tests. "
+        "Replace a finished plan for a new task. Never commit the plan. Skip questions and single edits."
+    )
+
+
+def update(agent, event, payload, path, now, *, auto_plan=False):
     try:
         state = json.loads(path.read_text())
     except (OSError, ValueError):
@@ -263,7 +274,18 @@ def update(agent, event, payload, path, now):
     messages = []
     root = Path(payload.get("cwd") or os.getcwd())
     observing = state.get("observing")
-    notice = plan_message(root, values, state.get("previous", {}), state, History(root, agent, path.parent))
+    manual = root / ".guardian" / "subscription-plan.json"
+    plan_path = manual
+    if auto_plan and not manual.exists():
+        relative = Path(".guardian") / "plans" / (path.name[:20] + ".json")
+        plan_path = root / relative
+        if (not state.get("planning_intro") and not plan_path.exists()
+                and mode not in ("finish", "close")
+                and event in ("UserPromptSubmit", "SessionStart", "PreInvocation")):
+            messages.append(planning_instruction(relative))
+            state["planning_intro"] = True
+    notice = plan_message(plan_path, values, state.get("previous", {}), state,
+                          History(root, agent, path.parent))
     if notice:
         messages.append(notice)
     if not state.get("introduced") and event in ("SessionStart", "UserPromptSubmit"):
@@ -288,11 +310,12 @@ def update(agent, event, payload, path, now):
     return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": message}}
 
 
-def configuration(agent):
+def configuration(agent, *, auto_plan=False):
     base = shlex.join([sys.executable, str(Path(__file__).resolve()), agent])
 
     def command(event):
-        return {"type": "command", "command": f"{base} {event}"}
+        suffix = " --auto-plan" if auto_plan and event != "status" else ""
+        return {"type": "command", "command": f"{base} {event}{suffix}"}
 
     if agent == "antigravity":
         return {"guardian": {key: [command(key)] for key in ("SessionStart", "PreInvocation")}}
@@ -308,9 +331,10 @@ def main():
     parser.add_argument("agent", choices=AGENTS)
     parser.add_argument("event", choices=["config", "check", "status", "SessionStart",
                                          "PreInvocation", "UserPromptSubmit", "PostToolUse"])
+    parser.add_argument("--auto-plan", action="store_true")
     args = parser.parse_args()
     if args.event == "config":
-        print(json.dumps(configuration(args.agent), indent=2))
+        print(json.dumps(configuration(args.agent, auto_plan=args.auto_plan), indent=2))
         return
     if args.event == "check":
         if args.agent == "claude":
@@ -326,7 +350,7 @@ def main():
         print(f"Minimum remaining: {min(values.values()):.1f}%" if values else "Quota unknown")
         return
     result = handle(args.agent, args.event, json.load(sys.stdin),
-                    Path.home() / ".guardian" / "subscriptions", time.time())
+                    Path.home() / ".guardian" / "subscriptions", time.time(), auto_plan=args.auto_plan)
     print(result if isinstance(result, str) else json.dumps(result))
 
 

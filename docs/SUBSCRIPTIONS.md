@@ -18,6 +18,38 @@ CLI availability. This does not test authentication, hook trust or quota.
 Run `./guardian uninstall --project /path/to/project` before moving the checkout.
 It removes matching handlers and may leave an empty JSON object.
 
+## Agent-assisted planning
+
+Use `./guardian install codex --auto-plan --project /path/to/app` or substitute
+`claude` or `antigravity`. In protected mode add `--auto-plan` alongside
+`--agent codex` when creating the copy. Run `doctor` against the target to
+check the mode. Reinstall without the flag to revert to quiet hooks.
+
+The first eligible session or prompt event gives the agent a short plan
+schema and a path under `.guardian/plans/` based on its hashed session ID.
+The instruction asks it to skip questions and single edits. It still costs
+context once per session, and agent-written files and checks consume normal
+usage. Guardian skips this introduction while finishing or closing work.
+A manual `.guardian/subscription-plan.json` takes precedence across sessions.
+
+For a smoke test ask the agent to build a task list with persistent storage,
+then add search and an optional CSV export. Look for a local plan file,
+an ordered set of selected steps, and status updates after checks. The agent
+decides how to split the request. Keep the working directory stable during
+the session. Each session has its own file. Exclude `.guardian/` from Git.
+Plans may contain task details. Guardian does not require a remote model of
+its own or a second account.
+
+If the agent ignores the instruction or cannot write files, only ordinary
+quota guidance remains. Estimated costs are provisional. Mark a deliverable
+only when its prerequisites and tests make it useful independently.
+This mode does not isolate changes by itself. See [protected mode](PROTECTED.md).
+
+Run `python3 examples/preview_auto_plan.py` from this checkout for a local
+Codex smoke test. It exercises installed hook commands against live quota
+using synthetic events and a sample plan in a temporary directory. It does
+not run an agent or measure whether a real feature was finished.
+
 ## Manual setup
 
 Run these commands from a trusted checkout with Python 3.11+ on macOS or Linux.

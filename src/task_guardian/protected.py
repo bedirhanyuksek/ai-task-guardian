@@ -124,6 +124,7 @@ def main(argv=None):
     start = commands.add_parser("protect")
     start.add_argument("--check", required=True, help="Local command run in a fresh committed tree")
     start.add_argument("--agent", choices=["codex", "claude", "antigravity"], action="append")
+    start.add_argument("--auto-plan", action="store_true")
     start.add_argument("--output", type=Path)
     start.add_argument("--timeout", type=int, default=120)
     export = commands.add_parser("deliver")
@@ -134,12 +135,15 @@ def main(argv=None):
     root = args.project.resolve()
     try:
         if args.action == "protect":
+            if args.auto_plan and not args.agent:
+                parser.error("--auto-plan requires --agent")
             target = args.output or root.with_name(root.name + "-guardian")
             protect(root, target.resolve(), shlex.split(args.check), args.timeout)
             if args.agent:
                 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
                 from task_guardian.hook_setup import main as install
-                return install(["install", *args.agent, "--project", str(target)])
+                options = ["--auto-plan"] if args.auto_plan else []
+                return install(["install", *args.agent, "--project", str(target), *options])
         elif args.action == "deliver":
             deliver(root, args.output.resolve())
         elif args.action == "verified":
