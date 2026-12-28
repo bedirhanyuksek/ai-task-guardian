@@ -52,3 +52,55 @@ check keeps the prior revision. Deliver it with `./guardian deliver --project
 PATH --output NEW_PATH` to create a separate Git checkout including its
 history. Delivery does not re-run tests or publish changes. Review before
 sharing. The draft stays in the working copy.
+
+## Does protection beat a careful prompt?
+
+Run `python3 examples/compare_interruptions.py` (or add `--json`). The script
+uses temporary Git repositories and the actual protection hook. It scripts
+the actions a prompt might elicit. No agent reads a prompt, and no subscription
+quota is consumed or measured. The four observations are snapshots along a
+single sequence per workflow. No recovery instructions run before scoring.
+
+The task adds two commands. After the first works, an unfinished import
+breaks the app. A local helper then fixes the app but is omitted from the
+second commit. Finally the helper is committed. All four working trees show
+the same sequence of usable new commands (1, broken, 2, 2).
+
+| Workflow | Clean delivery after first command | Mid-edit | Missing file | Repaired | Check attempts |
+|---|---:|---:|---:|---:|---:|
+| Test and commit once at the end | 0 | 0 | 0 | 2 | 1 |
+| Test locally and commit each increment | 1 | 1 | Broken | 2 | 3 |
+| Also test a fresh clone and tag passing commits | 1 | 1 | 1 | 2 | 6 |
+| Incremental commits with Guardian protection | 1 | 1 | 1 | 2 | 7 |
+
+Zero means the baseline still passes. Delivery uses HEAD for the first two
+workflows, the last passing tag for the third, and Guardian's verified export
+for the fourth. Earlier commits remain manually recoverable in Git. The tag
+workflow assumes a known good baseline. Guardian checks it at setup. Local
+timing includes setup, edits, commits and workflow checks, excluding scoring
+and delivery exports. Durations vary with storage, Git and the test suite.
+
+The missing-file case illustrates why checking the commit matters. A careful
+Git workflow matches Guardian here. Guardian automates the repeated checks
+while its hook is enabled. It still needs commits, and running the same large
+suite twice per increment may be expensive. This replay cannot establish how
+often an agent follows instructions, saves quota or completes more work.
+
+### Follow-up with real agents
+
+Use equivalent disposable copies, the same model, permissions, starting
+revision and independent acceptance tests. Authorize local commits equally.
+Compare the task alone, the task with the following instruction, and the task
+with Guardian planning and protection enabled.
+
+> Work in independently usable increments. Adapt scope to remaining quota,
+> reserve time for checks and commit each passing increment. Test each commit
+> in a fresh checkout and tag the last passing revision before starting more.
+
+Rotate order over repeated runs. Give each run comparable starting quota,
+avoid concurrent account use and discard windows spanning a reset. Interrupt
+at predefined elapsed times without a closing prompt. Record usable outcomes
+in a clean delivery, time to recover it, elapsed check time, and each quota
+window's change separately. Report unknown or rounded readings explicitly.
+Include setup and planning overhead. Compare against the careful instruction
+before claiming improved completion or lower consumption.

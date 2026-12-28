@@ -25,6 +25,9 @@ At 40% Guardian defers CSV export. At 31% it keeps storage and a usable task
 list together and defers search too. These decisions depend on the estimated
 costs and recent usage. The example simulates planning only.
 
+Run `python3 examples/compare_interruptions.py` to compare four scripted Git
+workflows under interruption. [Results and limitations](docs/PROTECTED.md#does-protection-beat-a-careful-prompt).
+
 [Help test the alpha](CONTRIBUTING.md) · [Subscription setup](docs/SUBSCRIPTIONS.md) · [Protected mode](docs/PROTECTED.md)
 
 ## Agent-assisted planning (experimental)
