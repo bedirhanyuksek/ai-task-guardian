@@ -215,7 +215,11 @@ def session_plan(root, steps, values, previous, state, history):
     return plan
 
 
-def plan_message(path, values, previous, state, history):
+def plan_signature(steps):
+    return hashlib.sha256(json.dumps(steps, sort_keys=True).encode()).hexdigest()
+
+
+def plan_message(path, values, previous, state, history, *, auto_prompt=False, can_plan=False):
     if not path.is_file():
         state.pop("observing", None)
         if state.pop("plan_message", None):
@@ -230,6 +234,23 @@ def plan_message(path, values, previous, state, history):
         elif observe_progress(history, data["steps"], state, values):
             plan = session_plan(history.root, data["steps"], values, previous, state, history)
         mode = plan["mode"]
+        # Only a real user prompt can retire an automatic plan. Tool events
+        # and Antigravity model invocations are not new user requests.
+        if path.parent == history.root / ".guardian" / "plans":
+            signature = plan_signature(data["steps"]) if mode == "complete" else None
+            if state.get("retired_plan") != signature:
+                state.pop("retired_plan", None)
+                state.pop("renewal_sent", None)
+            if signature and (auto_prompt or state.get("retired_plan") == signature):
+                state["retired_plan"] = signature
+                state.pop("plan_message", None)
+                if not auto_prompt or not can_plan or state.get("renewal_sent"):
+                    return ""
+                state["renewal_sent"] = True
+                relative = path.relative_to(history.root)
+                return (f"Guardian: for new multi-step work replace the finished {relative} "
+                        "before edits. Keep the schema, reset statuses and estimate costs including tests. "
+                        "Skip questions and follow-ups without new work.")
         if mode == "verification":
             reason = {"missing": "Include this milestone ID in the plan.",
                       "sync": "HEAD passed. Update the plan before continuing.",
@@ -342,9 +363,13 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
     manual = root / ".guardian" / "subscription-plan.json"
     plan_path = manual
     low_intro = False
+    can_plan = False
+    auto_prompt = False
+    prior = (state.get("retired_plan"), state.get("renewal_sent"))
     if auto_plan and not manual.exists():
         relative = Path(".guardian") / "plans" / (path.name[:20] + ".json")
         plan_path = root / relative
+        auto_prompt = event == "UserPromptSubmit"
         can_plan = mode != "close" and (
             mode != "finish" or (state["allow_limited"] and
                                  min(capacity(values, state.get("previous", {})).values()) >= 2))
@@ -368,7 +393,8 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
             messages.append(intro)
             state["planning_intro"] = True
     notice = plan_message(plan_path, values, state.get("previous", {}), state,
-                          History(root, agent, path.parent))
+                          History(root, agent, path.parent), auto_prompt=auto_prompt,
+                          can_plan=can_plan and mode != "unknown")
     if notice:
         messages.append(notice)
     if not state.get("introduced") and event in ("SessionStart", "UserPromptSubmit"):
@@ -376,14 +402,17 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
             messages.append("Work in small usable increments. If authorized, commit each separately "
                             "and check Guardian verification before starting another. Never publish drafts.")
             state["introduced"] = True
-    if mode != "unknown" and sent != mode:
+    new_boundary = auto_prompt and state.get("retired_plan") != prior[0] and state.get("retired_plan")
+    if mode != "unknown" and (sent != mode or (new_boundary and mode in ("close", "finish"))):
         if mode == "normal":
-            advice = "Quota recovered. Resume the requested plan."
+            advice = ("Quota recovered. The previous plan is finished." if state.get("retired_plan")
+                      else "Quota recovered. Resume the requested plan.")
         if not notice and not low_intro and not (mode == "normal" and state.get("plan_message")):
             messages.append(f"Guardian [{mode}] {advice}")
         state["sent"] = mode
     if not messages:
         if (state.get("sent", "normal") != sent or state.get("observing") != observing
+                or prior != (state.get("retired_plan"), state.get("renewal_sent"))
                 or state.get("limited_bundle") != limited or state["allow_limited"] != was_enabled):
             save(path, state)
         return {}

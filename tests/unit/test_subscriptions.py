@@ -130,3 +130,83 @@ def test_auto_plan_respects_close_and_manual_plans(tmp_path, monkeypatch):
     monkeypatch.setattr(sub, "read_live", lambda _: {"remainingPercent": 80})
     recovered = fire(50)
     assert "next: custom" in recovered and "multi-step" not in recovered
+
+
+@pytest.mark.parametrize("agent", ["codex", "claude"])
+def test_new_prompt_retires_finished_auto_plan_without_overwriting(tmp_path, monkeypatch, agent):
+    from unittest.mock import Mock
+    from task_guardian.monitor import display, sessions
+
+    poll = Mock(return_value={"rateLimits": {"primary": {"usedPercent": 10}}})
+    monkeypatch.setattr(sub, "read_live", poll)
+    cache = tmp_path / "cache"
+    payload = {"session_id": "same", "cwd": str(tmp_path), "prompt": "private request"}
+    if agent == "claude":
+        sub.handle(agent, "status", dict(payload, rate_limits={"seven_day": {"used_percentage": 10}}),
+                   cache, 100)
+    def fire(event):
+        return sub.handle(agent, event, payload, cache, 101, auto_plan=True)
+
+    key = sub.cache_path(cache, agent, "same")
+    plan = tmp_path / ".guardian/plans" / (key.name[:20] + ".json")
+    plan.parent.mkdir(parents=True)
+    old = json.dumps({"steps": [{"step_id": "old", "status": "completed"}]})
+    plan.write_text(old)
+    assert "plan exhausted" in str(fire("PostToolUse"))
+    assert sessions(tmp_path, cache, 102)[0]["plan"] == "complete"
+    prompt = str(fire("UserPromptSubmit"))
+    assert "replace the finished" in prompt and plan.name in prompt
+    assert fire("PostToolUse") == fire("UserPromptSubmit") == {}
+    assert plan.read_text() == old
+    assert "private request" not in key.read_text()
+    row, = sessions(tmp_path, cache, 102)
+    assert row["plan"] == "previous" and row["tasks"] == []
+    assert "No plan for the latest request" in display(tmp_path, cache, 102)
+    step = {"step_id": "new", "quota_cost": {"*": 2}}
+    plan.write_text(json.dumps({"steps": [step]}))
+    assert "next: new" in str(fire("PostToolUse"))
+    assert fire("UserPromptSubmit") == {}
+    assert sessions(tmp_path, cache, 102)[0]["tasks"] == [("new", "pending")]
+    step["status"] = "completed"
+    plan.write_text(json.dumps({"steps": [step]}))
+    assert "plan exhausted" in str(fire("PostToolUse"))
+    assert "replace the finished" in str(fire("UserPromptSubmit"))
+    assert poll.call_count == (1 if agent == "codex" else 0)
+
+
+def test_plan_renewal_respects_close_recovery_and_manual_override(tmp_path, monkeypatch):
+    cache = tmp_path / "cache"
+    payload = {"session_id": "session", "cwd": str(tmp_path)}
+    key = sub.cache_path(cache, "codex", "session")
+    plan = tmp_path / ".guardian/plans" / (key.name[:20] + ".json")
+    plan.parent.mkdir(parents=True)
+    plan.write_text(json.dumps({"steps": [{"step_id": "old", "status": "completed"}]}))
+    reads = iter([97, 10])
+    monkeypatch.setattr(sub, "read_live", lambda _: {"rateLimits": {"primary": {"usedPercent": next(reads)}}})
+
+    def prompt(now):
+        return str(sub.handle("codex", "UserPromptSubmit", payload, cache, now, auto_plan=True))
+
+    assert "[close]" in prompt(100)
+    assert prompt(101) == "{}"
+    assert "replace the finished" in prompt(131)
+    manual = tmp_path / ".guardian/subscription-plan.json"
+    manual.write_text(plan.read_text())
+    assert "plan exhausted" in prompt(132)
+    assert prompt(133) == "{}"
+
+
+def test_invocation_is_not_a_new_user_request(tmp_path, monkeypatch):
+    from task_guardian.monitor import sessions
+
+    monkeypatch.setattr(sub, "read_live", lambda _: {"remainingPercent": 70})
+    cache = tmp_path / "cache"
+    key = sub.cache_path(cache, "antigravity", "chat")
+    path = tmp_path / ".guardian/plans" / (key.name[:20] + ".json")
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"steps": [{"step_id": "done", "status": "completed"}]}))
+    payload = {"cwd": str(tmp_path), "conversationId": "chat"}
+    for t in (100, 101):
+        event = sub.handle("antigravity", "PreInvocation", payload, cache, t, auto_plan=True)
+        assert "replace the finished" not in str(event)
+    assert sessions(tmp_path, cache, 102)[0]["plan"] == "complete"

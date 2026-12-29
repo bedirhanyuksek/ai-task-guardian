@@ -11,7 +11,7 @@ import sys
 import time
 import unicodedata
 
-from .subscriptions import CACHE_SECONDS, strategy, project_key, session_plan
+from .subscriptions import CACHE_SECONDS, strategy, project_key, session_plan, plan_signature
 from .cost_history import History
 
 
@@ -58,6 +58,12 @@ def sessions(root, directory, now, *, audit=False):
                 steps = json.loads(plan.read_text())["steps"]
                 history = History(root, agent, directory) if agent != "unknown" else None
                 result = session_plan(root, steps, values, previous, state, history)
+                if (plan != manual and result["mode"] == "complete"
+                        and state.get("retired_plan") == plan_signature(steps)):
+                    row["plan"] = "previous"
+                    row["previous_count"] = len(steps)
+                    found.append(row)
+                    continue
                 if result["mode"] in ("limited", "refresh"):
                     row["mode"] = result["mode"]
                 if "verified" in result:
@@ -176,6 +182,10 @@ def display(root, directory, now, *, audit=False, session=None):
             lines.append(f"  Last guidance  {when:%H:%M:%S}")
             lines.extend(textwrap.wrap(message, width=width, initial_indent="    ",
                                        subsequent_indent="    ", max_lines=3, placeholder="…"))
+        if row["plan"] == "previous":
+            when = datetime.fromtimestamp(row["plan_at"])
+            lines.append(f"  Previous plan  {when:%d %b %H:%M}   ·   {row['previous_count']} completed")
+            lines.append("  No plan for the latest request yet.")
         if row["tasks"]:
             done = sum(status == "completed" for _, status in row["tasks"])
             when = datetime.fromtimestamp(row["plan_at"])

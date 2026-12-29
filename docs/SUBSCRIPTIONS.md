@@ -31,8 +31,15 @@ check the mode. Reinstall without the flag to revert to quiet hooks.
 
 The first eligible session or prompt event gives the agent a short plan
 schema and a path under `.guardian/plans/` based on its hashed session ID.
-The instruction asks it to skip questions and single edits. It still costs
-context once per session, and agent-written files and checks consume normal
+The initial instruction asks it to skip questions and single edits.
+With Codex and Claude Code, submitting a new prompt after completion marks
+the old automatic plan as previous. Guardian leaves that file intact and
+sends one short reminder per finished plan when quota permits. The agent
+decides whether the request warrants replacing the plan. A question can
+trigger that reminder. A subsequent request may still have no plan if the
+agent ignores it. Open plans and manual plans stay in place. Antigravity
+model invocations do not indicate a new user prompt and skip this behavior.
+Guidance costs context, and agent-written files and checks consume normal
 usage. With the experimental `--limited` option and two to ten points after reserves, Guardian can send a
 short low-quota planning instruction instead, including for a single edit.
 It skips planning below two usable points or while closing work.
