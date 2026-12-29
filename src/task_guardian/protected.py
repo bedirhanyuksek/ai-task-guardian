@@ -1,6 +1,5 @@
 """Keep a locally verified Git revision independently of the model lifecycle."""
 import argparse
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -9,6 +8,11 @@ import shlex
 import subprocess
 import sys
 import tempfile
+
+if __package__:
+    from .local_io import exclusive_lock
+else:
+    from local_io import exclusive_lock
 
 VERIFIED = "refs/guardian/verified"
 
@@ -60,8 +64,7 @@ def promote(root, head, ref, old):
 
 def verify(root):
     meta = root / ".git" / "guardian"
-    with (meta / "lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with exclusive_lock(meta / "lock"):
         settings = json.loads((meta / "settings.json").read_text())
         head = revision(root, "HEAD")
         old = revision(root, VERIFIED)

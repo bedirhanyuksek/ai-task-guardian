@@ -224,11 +224,12 @@ def main():
     parser.add_argument("--history-agent", choices=["codex", "claude", "antigravity"],
                         help="Use this agent's local history for an offline preview")
     parser.add_argument("--project", type=Path, default=Path.cwd(), help="Project whose history to read")
+    parser.add_argument("--limited", action="store_true", help="Preview experimental low-quota selection")
     args = parser.parse_args()
     if args.agent and args.history_agent:
         parser.error("--history-agent is for offline previews only")
     try:
-        data = json.loads(args.plan.read_text())
+        data = json.loads(args.plan.read_text(encoding="utf-8-sig"))
         if args.agent:
             if __package__:
                 from .subscriptions import read_live, windows

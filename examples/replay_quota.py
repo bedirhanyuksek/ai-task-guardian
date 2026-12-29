@@ -1,7 +1,6 @@
 """Replay a synthetic quota decline with no agent, account or network."""
 import argparse
 import json
-import os
 from pathlib import Path
 import shutil
 import sys
@@ -9,6 +8,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from task_guardian.quota_plan import select
+from task_guardian.local_io import live_terminal
 
 
 def tasks():
@@ -67,7 +67,7 @@ def main():
     parser.add_argument("--watch", action="store_true", help="Play the five decisions in place")
     args = parser.parse_args()
     if args.watch:
-        live = sys.stdout.isatty() and os.environ.get("TERM") != "dumb"
+        live = live_terminal()
         try:
             previous_height = 0
             for weekly, plan in replay():

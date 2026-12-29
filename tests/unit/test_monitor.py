@@ -1,4 +1,5 @@
 import json
+import os
 
 from task_guardian import subscriptions as hooks
 from task_guardian.cost_history import History
@@ -144,7 +145,8 @@ def test_live_watch_restores_terminal_after_two_frames(tmp_path, monkeypatch):
     monkeypatch.setattr(output, "isatty", lambda: True)
     monkeypatch.setattr(monitor.sys, "stdout", output)
     monkeypatch.setenv("TERM", "xterm-256color")
-    monkeypatch.setattr(monitor.shutil, "get_terminal_size", lambda: monitor.os.terminal_size((60, 8)))
+    monkeypatch.setattr(monitor, "live_terminal", lambda: True)
+    monkeypatch.setattr(monitor.shutil, "get_terminal_size", lambda: os.terminal_size((60, 8)))
     frames = iter(["latest", "updated"])
     monkeypatch.setattr(monitor, "display", lambda *a, **kw: next(frames))
     def tick(seconds):

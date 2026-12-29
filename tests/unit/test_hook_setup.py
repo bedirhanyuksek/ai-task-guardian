@@ -119,7 +119,8 @@ def test_start_detects_clients_and_keeps_local_preferences(tmp_path, monkeypatch
     assert not (root / ".agents").exists()
     output = capsys.readouterr().out
     assert "Codex hook trust unconfirmed" in output
-    assert shlex.split(output.splitlines()[-1])[1:] == ["monitor", "--project", str(root), "--watch"]
+    command = shlex.split(output.splitlines()[-1])
+    assert command[-4:] == ["monitor", "--project", str(root), "--watch"]
     assert setup.main(args) == 0
     for name in ("codex", "claude"):
         data = json.loads((root / setup.TARGETS[name][0]).read_text())

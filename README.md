@@ -30,8 +30,8 @@ python3 examples/replay_quota.py --watch
 
 ## Get started
 
-Use macOS or Linux, Python 3.11+ and a signed-in agent CLI on your PATH.
-From this checkout, point Guardian at a project you trust.
+Use Python 3.11+ and a signed-in agent CLI on your PATH. On macOS or Linux,
+run this from the Guardian checkout and choose a project you trust.
 
 ```bash
 ./guardian start /path/to/app
@@ -50,6 +50,18 @@ your task as usual. To follow along in a terminal, run
 
 Press Ctrl+C to exit. To remove the hooks, run
 `./guardian uninstall --project /path/to/app`.
+
+### Windows preview
+
+From PowerShell in the Guardian checkout, try the offline demo first.
+
+```powershell
+python -X utf8 guardian.py demo
+```
+
+For a project, use `python -X utf8 guardian.py start "C:\Projects\My App"`.
+Native Windows support is experimental. See the [Windows guide](docs/WINDOWS.md)
+for setup, monitoring and limitations.
 
 ## What to expect
 

@@ -1,6 +1,7 @@
 """Project-local subscription hook setup, independent of the optional CLI stack."""
 import argparse
 import json
+import os
 from pathlib import Path
 import shlex
 import shutil
@@ -109,7 +110,7 @@ def manage(root, agent, action, dry_run, auto_plan=False):
     available = shutil.which(binary)
     if action == "install" and not available:
         raise ValueError(f"{binary} missing from PATH; install the signed-in CLI first")
-    data = json.loads(path.read_text()) if path.exists() else {}
+    data = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
     original = json.dumps(data)
     if action == "doctor":
         planning = edit(json.loads(original), agent, False, True)
@@ -135,6 +136,15 @@ def register(root, agent, action, *, limited=False):
         save(entry, {"root": str(root), "agent": agent, "limited": limited})
     elif action == "uninstall":
         entry.unlink(missing_ok=True)
+
+
+def monitor_command(launcher, root):
+    if os.name == "nt":
+        def quote(value):
+            return "'" + str(value).replace("'", "''") + "'"
+        prefix = "guardian" if launcher == "guardian" else f"python -X utf8 {quote(launcher)}"
+        return f"{prefix} monitor --project {quote(root)} --watch"
+    return shlex.join([launcher, "monitor", "--project", str(root), "--watch"])
 
 
 def start(root, agent=None, *, dry_run=False, launcher="guardian"):
@@ -174,7 +184,7 @@ def start(root, agent=None, *, dry_run=False, launcher="guardian"):
     elif configured:
         print("Start a new chat in the project. Review any hook permissions in the client.")
         print("Watch local activity after the first prompt:")
-        print("  " + shlex.join([launcher, "monitor", "--project", str(root), "--watch"]))
+        print("  " + monitor_command(launcher, root))
     return int(len(configured) != len(agents))
 
 
@@ -186,7 +196,7 @@ def main(argv=None):
         parser.add_argument("--agent", choices=TARGETS, help="Only configure this agent")
         parser.add_argument("--dry-run", action="store_true", help="Preview without writing files")
         args = parser.parse_args(argv[1:])
-        launcher = Path(__file__).resolve().parents[2] / "guardian"
+        launcher = Path(__file__).resolve().parents[2] / ("guardian.py" if os.name == "nt" else "guardian")
         return start(args.project, args.agent, dry_run=args.dry_run, launcher=str(launcher))
 
     parser = argparse.ArgumentParser(description=__doc__)

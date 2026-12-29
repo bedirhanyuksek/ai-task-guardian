@@ -1,6 +1,5 @@
 """Local subscription hooks. No model calls or API keys. See docs/SUBSCRIPTIONS.md."""
 import argparse
-import fcntl
 import hashlib
 import json
 import os
@@ -14,10 +13,12 @@ import time
 from threading import Timer
 
 if __package__:
+    from .local_io import exclusive_lock
     from .cost_history import History, group_key
     from .quota_plan import capacity, project_plan
     from .protected import milestone_names
 else:
+    from local_io import exclusive_lock
     from cost_history import History, group_key
     from quota_plan import capacity, project_plan
     from protected import milestone_names
@@ -37,8 +38,8 @@ def codex_read(method, params=None):
         {"method": "initialized"},
         {"id": 2, "method": method, **({"params": params} if params is not None else {})},
     ]
-    with subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as proc:
+    with subprocess.Popen([shutil.which("codex") or "codex", "app-server"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8") as proc:
         timer = Timer(8, proc.kill)
         timer.start()
         try:
@@ -126,7 +127,7 @@ def read_live(agent):
         return codex_usage()
     if agent == "antigravity":
         return json.loads(subprocess.check_output(
-            ["agy", "usage", "--json"], timeout=6, stderr=subprocess.DEVNULL))
+            [shutil.which("agy") or "agy", "usage", "--json"], timeout=6, stderr=subprocess.DEVNULL))
     return {}
 
 
@@ -146,7 +147,7 @@ def limited_enabled(root, agent):
         return False
     entry = Path.home() / ".guardian/projects" / f"{project_key(root)}.{agent}.json"
     try:
-        return json.loads(entry.read_text()).get("limited") is True
+        return json.loads(entry.read_text(encoding="utf-8-sig")).get("limited") is True
     except (OSError, ValueError, AttributeError):
         return False
 
@@ -160,7 +161,7 @@ def cached_reading(agent, session):
         return {}
     path = cache_path(Path.home() / ".guardian" / "subscriptions", agent, session)
     try:
-        state = json.loads(path.read_text())
+        state = json.loads(path.read_text(encoding="utf-8-sig"))
         ttl = 120 if agent == "claude" else CACHE_SECONDS
         if 0 <= time.time() - state["at"] < ttl:
             return state
@@ -176,8 +177,7 @@ def handle(agent, event, payload, directory, now, *, auto_plan=False):
     path = cache_path(directory, agent, session)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     # Parallel tool completions must not duplicate a poll or a notification.
-    with path.with_suffix(".lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with exclusive_lock(path.with_suffix(".lock")):
         return update(agent, event, payload, path, now, auto_plan=auto_plan)
 
 
@@ -226,7 +226,7 @@ def plan_message(path, values, previous, state, history, *, auto_prompt=False, c
             return "Guardian: plan file removed. Confirm scope before new work."
         return ""
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
         plan = session_plan(history.root, data["steps"], values, previous, state, history)
         if plan["mode"] == "verification":
             if plan["reason"] != "sync":
@@ -247,7 +247,7 @@ def plan_message(path, values, previous, state, history, *, auto_prompt=False, c
                 if not auto_prompt or not can_plan or state.get("renewal_sent"):
                     return ""
                 state["renewal_sent"] = True
-                relative = path.relative_to(history.root)
+                relative = path.relative_to(history.root).as_posix()
                 return (f"Guardian: only for new multi-step work, replace the finished {relative} "
                         "before edits. Reset progress. Re-estimate costs including tests.")
         if mode == "verification":
@@ -307,7 +307,7 @@ def planning_instruction(relative):
 
 def update(agent, event, payload, path, now, *, auto_plan=False):
     try:
-        state = json.loads(path.read_text())
+        state = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         state = {}
     root = Path(payload.get("cwd") or os.getcwd())
@@ -367,7 +367,7 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
     auto_prompt = False
     prior = (state.get("retired_plan"), state.get("renewal_sent"))
     if auto_plan and not manual.exists():
-        relative = Path(".guardian") / "plans" / (path.name[:20] + ".json")
+        relative = f".guardian/plans/{path.name[:20]}.json"
         plan_path = root / relative
         auto_prompt = event == "UserPromptSubmit"
         can_plan = mode != "close" and (
@@ -429,10 +429,31 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
     return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": message}}
 
 
+def windows_command(executable, script, agent, event, auto_plan):
+    # Forward slashes keep Windows paths usable under Git Bash as well.
+    exe = executable.replace("\\", "/")
+    path = script.replace("\\", "/")
+    args = ["-X", "utf8", path, agent, event]
+    if auto_plan and event != "status":
+        args.append("--auto-plan")
+    if agent == "claude" and event != "status":
+        return {"type": "command", "command": exe, "args": args}
+    if any(c in exe + path for c in '&|^%!$`"\r\n'):
+        raise ValueError("Choose a Python and checkout path without shell expansion characters")
+    # A quoted executable alone is a string in PowerShell.
+    if agent == "claude" and " " in exe:
+        exe = "python"
+    program = f'"{exe}"' if any(c in exe for c in " ()") else exe
+    return {"type": "command", "command": f'{program} -X utf8 "{path}" {agent} {event}'
+            + (" --auto-plan" if auto_plan and event != "status" else "")}
+
+
 def configuration(agent, *, auto_plan=False):
     base = shlex.join([sys.executable, str(Path(__file__).resolve()), agent])
 
     def command(event):
+        if os.name == "nt":
+            return windows_command(sys.executable, str(Path(__file__).resolve()), agent, event, auto_plan)
         suffix = " --auto-plan" if auto_plan and event != "status" else ""
         return {"type": "command", "command": f"{base} {event}{suffix}"}
 

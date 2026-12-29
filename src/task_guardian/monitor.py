@@ -2,7 +2,6 @@
 import argparse
 from datetime import datetime
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -13,6 +12,7 @@ import unicodedata
 
 from .subscriptions import CACHE_SECONDS, strategy, project_key, session_plan, plan_signature
 from .cost_history import History, group_key
+from .local_io import live_terminal
 
 
 def sessions(root, directory, now, *, audit=False):
@@ -24,7 +24,7 @@ def sessions(root, directory, now, *, audit=False):
         if not re.fullmatch("[a-f0-9]{64}", path.name):
             continue
         try:
-            state = json.loads(path.read_text())
+            state = json.loads(path.read_text(encoding="utf-8-sig"))
             if not isinstance(state, dict):
                 continue
             plan = plans / (path.name[:20] + ".json")
@@ -56,7 +56,7 @@ def sessions(root, directory, now, *, audit=False):
         if plan.is_file():
             try:
                 row["plan_at"] = plan.stat().st_mtime
-                steps = json.loads(plan.read_text())["steps"]
+                steps = json.loads(plan.read_text(encoding="utf-8-sig"))["steps"]
                 history = History(root, agent, directory) if agent != "unknown" else None
                 result = session_plan(root, steps, values, previous, state, history)
                 if (plan != manual and result["mode"] == "complete"
@@ -303,7 +303,7 @@ def main(argv=None):
     root = args.project.resolve()
     if not root.is_dir():
         parser.error("Choose an existing project directory")
-    live = args.watch and sys.stdout.isatty() and os.environ.get("TERM") != "dumb"
+    live = args.watch and live_terminal()
     if args.watch and not live:
         print("Live view requires an interactive terminal. Showing one snapshot.", file=sys.stderr)
     try:
