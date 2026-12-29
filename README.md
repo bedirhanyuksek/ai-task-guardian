@@ -1,13 +1,32 @@
 # AI Task Guardian
 
-Guardian helps coding agents plan work around your remaining subscription quota.
+Guardian helps Codex, Claude Code and Antigravity plan work around your remaining subscription quota.
 
-Suppose you ask for a task list with search and CSV export. If quota runs
-low, Guardian can suggest finishing and testing the list first. Search
-and export stay on the plan for later.
+![Terminal replay showing Guardian narrowing a task list project as weekly quota falls from 50% to 5%](docs/assets/quota-replay.gif)
 
-**Experimental alpha.** Guardian has been tested in live Codex sessions. Tests for
-Claude Code and Antigravity use simulated inputs.
+## How it works
+
+Suppose you ask your agent to build a task list with search and CSV export.
+Guardian asks the agent to split the work into useful steps and estimate
+what each one costs, including tests. As quota readings change, Guardian
+checks which steps still fit together.
+
+Here's how the same request plays out in the offline demo.
+
+| Weekly quota left | What Guardian recommends |
+| --- | --- |
+| 50% | Build the list, search and CSV export. |
+| 40% | Keep search and save CSV export for later. |
+| 31% | Finish a list that can save and reload tasks. Defer search and export. |
+| 22% | Quota is falling quickly. Finish work already in progress. |
+| 5% | Stop editing, check the changes and report what's left. |
+
+These decisions depend on the estimates and recent usage. To replay the
+example locally without an account or project changes, run
+
+```bash
+python3 examples/replay_quota.py --watch
+```
 
 ## Get started
 
@@ -34,6 +53,9 @@ Press Ctrl+C to exit. To remove the hooks, run
 
 ## What to expect
 
+**Experimental alpha.** Guardian has been tested in live Codex sessions.
+Claude Code and Antigravity have only been tested with simulated inputs.
+
 The hooks read quota updates from your client. They need no API key and
 make no extra model calls. Planning still uses some chat context.
 Guardian asks the agent to stop when the requested work is done.
@@ -42,8 +64,11 @@ Other chats can spend the same quota. Estimates can be wrong, and an agent
 can still stop mid-task. For a separate Git copy that keeps the last revision
 to pass your checks, opt into [protected mode](docs/PROTECTED.md).
 
-To try the planner without changing a project, run
-`python3 examples/replay_quota.py` with simulated quota readings.
+The monitor shows the last quota reading, the agent's reported progress
+and which steps Guardian recommends deferring. It reads local files, so a
+long tool run can leave the display briefly out of date. Guardian can also
+[learn from repeated tasks](docs/SUBSCRIPTIONS.md#learning-from-completed-steps)
+once it has enough local observations.
 
 [Setup and troubleshooting](docs/SUBSCRIPTIONS.md) ·
 [Monitoring](docs/MONITORING.md) ·
