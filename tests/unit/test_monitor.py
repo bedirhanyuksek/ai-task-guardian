@@ -166,3 +166,38 @@ def test_noninteractive_watch_prints_once(tmp_path, capsys):
     result = capsys.readouterr()
     assert result.out.count("GUARDIAN") == 1 and "\033" not in result.out
     assert "one snapshot" in result.err
+
+
+def test_step_audit_compares_shared_drop_and_restarts_after_reset(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    cache = tmp_path / "cache"
+    plan = tmp_path / ".guardian/subscription-plan.json"
+    plan.parent.mkdir()
+    step = {"step_id": "save", "status": "in_progress", "quota_cost": {"*": 7}}
+    plan.write_text(json.dumps({"steps": [step]}))
+    readings = [{"rateLimits": {"primary": {"usedPercent": used, "windowDurationMins": 300,
+                                             "resetsAt": reset},
+                               "secondary": {"usedPercent": 5, "windowDurationMins": 10080}}}
+                for used, reset in [(30, 900), (45, 900), (46, 1800)]]
+    poll = Mock(side_effect=readings)
+    monkeypatch.setattr(hooks, "read_live", poll)
+
+    def report(t):
+        hooks.handle("codex", "PostToolUse", {"cwd": str(tmp_path), "session_id": "a"}, cache, t)
+        return display(tmp_path, cache, t, audit=True)
+
+    assert "No comparable readings" in report(100)
+    view = report(135)
+    assert "5 hours  15 pp drop  ·  step estimate 7 pp  ·  above estimate" in view
+    assert "weekly  0 pp drop" in view and "all chats, not task cost" in view
+    assert "step estimate" not in display(tmp_path, cache, 136)
+    step["step_id"] = "different"
+    plan.write_text(json.dumps({"steps": [step]}))
+    assert "No comparable readings" in display(tmp_path, cache, 137, audit=True)
+    step["step_id"] = "save"
+    plan.write_text(json.dumps({"steps": [step]}))
+    reset = report(170)
+    assert "No comparable readings" in reset and "0/0 intervals" in reset
+    assert "above estimate" not in reset
+    assert poll.call_count == 3

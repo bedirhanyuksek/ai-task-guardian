@@ -117,8 +117,11 @@ lines add nothing. Legacy sessions may only have a last message. These
 counters exclude model replies, plan edits and repeated context processing.
 Bytes cannot be converted to subscription cost.
 
-Account drops are percentage points across adjacent retained readings less
-than five minutes apart. Gaps, missing windows and visible increases are
+Account drops use adjacent readings less than five minutes apart in the latest
+continuous measurement period. For an active step, audit also compares the
+current estimate with the account drop since its first observed reading.
+That reading can predate the step because the hook caches quota. A warning
+indicates a shared budget change, not a measured cost for the step. Gaps, missing windows and visible increases are
 skipped. Counter and sample periods can differ. Other chats share the same
 quota, so overlapping sessions must never be added together or attributed
 to Guardian. A single reading gives no consumption estimate.

@@ -12,7 +12,7 @@ import time
 import unicodedata
 
 from .subscriptions import CACHE_SECONDS, strategy, project_key, session_plan, plan_signature
-from .cost_history import History
+from .cost_history import History, group_key
 
 
 def sessions(root, directory, now, *, audit=False):
@@ -48,6 +48,7 @@ def sessions(root, directory, now, *, audit=False):
                    samples=state.get("samples", []), guidance=state.get("last_guidance"),
                    resets=state.get("resets", {}))
         if audit:
+            row["epoch"] = state.get("epoch")
             counts = state.get("guidance_counts")
             row["counts"] = counts if counts and counts.get("project") == key else None
         if manual.is_file():
@@ -64,6 +65,8 @@ def sessions(root, directory, now, *, audit=False):
                     row["previous_count"] = len(steps)
                     found.append(row)
                     continue
+                if audit:
+                    row["step_audit"] = step_audit(root, steps, state, result)
                 if result["mode"] in ("limited", "refresh"):
                     row["mode"] = result["mode"]
                 if "verified" in result:
@@ -92,15 +95,54 @@ def observed_drops(samples):
     return totals, intervals
 
 
+def step_audit(root, steps, state, result):
+    """Compare the current estimate with shared readings, without assigning cost."""
+    task = next((s for s in steps if s.get("status") == "in_progress"), None)
+    if not task:
+        return []
+    name = task["step_id"]
+    lines = [f"  In progress: {name}"]
+    observation = state.get("observing") or {}
+    start = observation.get("reading") or {}
+    before, after = start.get("values"), state.get("values")
+    if (observation.get("id") != name or observation.get("group") != group_key(root, task)
+            or start.get("epoch") is None or start["epoch"] != state.get("epoch")
+            or not before or not after or before.keys() != after.keys()
+            or start["at"] >= state["at"] or any(after[k] > before[k] for k in after)):
+        return lines + ["  No comparable readings for this step yet."]
+    lines.append(f"  Account change since {datetime.fromtimestamp(start['at']):%H:%M:%S}"
+                 " (all chats, not task cost)")
+    estimate = task.get("quota_cost") or {}
+    learned = result["learned"].get(name, {}).get("points", {})
+    for key in after:
+        label = {300: "5 hours", 10080: "weekly"}.get(state.get("minutes", {}).get(key), key)
+        drop = before[key] - after[key]
+        value = estimate.get(key, estimate.get("*")) if isinstance(estimate, dict) else None
+        if value is None:
+            value = learned.get(key)
+        if type(value) in (float, int) and 0 < value <= 100:
+            limit = max(value, learned.get(key, 0))
+            note = "  ·  above estimate" if drop > limit else ""
+            plan = f"{limit:g} pp{note}"
+        else:
+            plan = "unknown"
+        lines.append(f"    {clean(label)}  {drop:g} pp drop  ·  step estimate {plan}")
+    return lines
+
+
 def audit_lines(row):
     samples = row["samples"]
     try:
+        # Do not combine older usage windows or sessions split by long gaps.
+        if row.get("epoch") is not None:
+            samples = [pair for pair in samples if pair[0] >= row["epoch"]]
         drops, valid = observed_drops(samples)
         summary = ", ".join(f"{ascii(k)} {v:g} pp" for k, v in drops.items())
         intervals = max(0, len(samples) - 1)
         lines = [f"  Shared account drop ({valid}/{intervals} intervals): {summary or 'unknown'}"]
     except (ValueError, TypeError, KeyError, AttributeError):
         lines = ["  Shared account drop: invalid samples"]
+    lines.extend(row.get("step_audit", []))
     counts = row["counts"]
     if counts:
         since = datetime.fromtimestamp(counts["since"])
@@ -214,7 +256,7 @@ def display(root, directory, now, *, audit=False, session=None):
             lines.append(f"  {row['session']}   {clean(row['agent'])}   {age_label(now - row['at'])}   {row['plan']}")
     lines += ["", "Shared quota includes other chats. Task status is agent-reported."]
     if audit:
-        lines += ["pp = percentage points across retained readings, excluding gaps >= 5 min,",
+        lines += ["pp = percentage points in the latest reading period, excluding gaps >= 5 min,",
                   "missing windows and visible resets. Sessions may overlap. Do not sum them.",
                   "Bytes measure hook text only. Guardian quota cost and savings are unknown."]
     return "\n".join(lines)
