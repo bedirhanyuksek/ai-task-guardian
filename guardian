@@ -5,6 +5,25 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 
 case "${1:-}" in
+  ""|-h|--help)
+    cat <<'HELP'
+Guardian · subscription-aware coding plans
+
+  ./guardian start /path/to/app            Set up detected agents with automatic planning
+  ./guardian start /path/to/app --dry-run  Preview changes
+  ./guardian monitor --project PATH --watch
+  ./guardian doctor --project PATH
+  ./guardian uninstall --project PATH
+
+More commands: install, plan, protect, verify, verified, deliver, open, dashboard
+Use COMMAND --help for options. For the optional Python CLI use ./guardian cli --help.
+HELP
+    exit 0 ;;
+  cli)
+    shift ;;
+  start)
+    shift
+    PYTHONPATH="${ROOT_DIR}/src" exec python3 -m task_guardian.hook_setup start "$@" ;;
   open)
     shift
     PYTHONPATH="${ROOT_DIR}/src" exec python3 -m task_guardian.dashboard --open "$@" ;;

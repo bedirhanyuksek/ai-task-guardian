@@ -166,3 +166,17 @@ def test_resume_execute_cannot_simulate_real_session(tmp_path):
     result = runner.invoke(app, [*args, "--execute"])
     assert result.exit_code == 2 and "simulation only" in result.output
     assert "Start step a" in runner.invoke(app, args).stdout
+
+
+def test_start_current_project(tmp_path, monkeypatch):
+    from task_guardian import hook_setup
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(hook_setup.Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setattr(hook_setup.shutil, "which", lambda _: "/bin/client")
+    result = runner.invoke(app, ["start", "--agent", "antigravity"])
+    assert result.exit_code == 0, result.output
+    assert "guardian monitor" in result.output
+    assert not (tmp_path / ".codex").exists()
+    assert not (tmp_path / ".claude").exists()
+    assert "--auto-plan" in (tmp_path / ".agents/hooks.json").read_text()

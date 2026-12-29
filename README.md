@@ -11,7 +11,30 @@ tested locally. Claude Code and Antigravity use simulated inputs in tests.
 Real-world savings and completion rates are unmeasured. An agent can ignore
 guidance or run out of quota mid-step.
 
-## Try it in 30 seconds
+## Start in your project
+
+From this checkout on macOS or Linux, use Python 3.11+ and a signed-in
+agent CLI on PATH. Replace the path with a trusted project. No pip install,
+MCP setup or API key is required.
+
+```bash
+./guardian start /path/to/app
+```
+
+Guardian detects Codex, Claude Code and Antigravity, sets up project hooks
+with automatic planning, checks their configuration and prints a ready-to-run
+monitor command. Open a new chat in the project and review hook permissions
+if prompted. In Codex, check `/hooks` or Review hooks if trust is unconfirmed.
+Keep this checkout in place while the hooks are installed.
+
+- Add `--dry-run` to preview changes or `--agent codex` to select one client.
+- With the optional installed CLI, run `guardian start` in the target directory.
+- To remove the handlers, run `./guardian uninstall --project /path/to/app`.
+
+The default setup does not create a protected copy or enable experimental
+low-quota selection. [Setup details](docs/SUBSCRIPTIONS.md#automatic-setup)
+
+## Try the planner offline
 
 Run this in the checkout with Python 3.11+. No account, dependencies, or
 network access are needed.
@@ -36,14 +59,7 @@ account usage, inaccurate estimates and hypothetical planning overhead.
 
 ## Agent-assisted planning (experimental)
 
-Install in a trusted project on macOS or Linux with Python 3.11+ and the
-signed-in agent CLI on PATH. Choose `codex`, `claude` or `antigravity`.
-
-```bash
-./guardian install codex --auto-plan --project /path/to/app
-```
-
-Start a new session, review hook permissions and describe the feature normally.
+Describe the feature normally in the new session.
 Guardian asks your existing agent to split multi-step work into usable increments
 and estimate costs. When the agent writes its plan, Guardian checks the remaining
 quota and recommends what to finish first. If the whole request cannot fit,
@@ -154,10 +170,9 @@ and abrupt session stops. Inspect or deliver it into a new directory with
 
 [Protected workflow and limitations](docs/PROTECTED.md)
 
-## Quick start · Subscription hooks (experimental)
+## Manual hook options
 
-On macOS or Linux with Python 3.11+, run this from a trusted checkout.
-No pip install, MCP setup, or API key is required for hooks.
+For hooks without automatic planning use the lower-level install command.
 
 ```bash
 ./guardian install --project /path/to/your/project

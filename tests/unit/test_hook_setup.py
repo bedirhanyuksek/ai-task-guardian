@@ -96,3 +96,48 @@ def test_limited_mode_is_private_and_opt_in(tmp_path, monkeypatch, capsys):
     assert "experimental limited" in capsys.readouterr().out
     assert setup.main(["install", *options]) == 0
     assert not setup.limited_enabled(tmp_path, "codex")
+
+
+def test_start_detects_clients_and_keeps_local_preferences(tmp_path, monkeypatch, capsys):
+    import shlex
+    from unittest.mock import Mock
+
+    root = tmp_path / "test app"
+    root.mkdir()
+    monkeypatch.setattr(setup.Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setattr(setup.shutil, "which", lambda name: None if name == "agy" else "/bin/client")
+    check = Mock(return_value={})
+    monkeypatch.setattr(setup, "codex_read", check)
+    args = ["start", str(root)]
+    assert setup.main([*args, "--dry-run"]) == 0
+    assert not list(root.iterdir()) and not (tmp_path / "home").exists()
+    check.assert_not_called()
+    setup.register(root, "codex", "install", limited=True)
+    assert setup.main(args) == 0
+    assert setup.limited_enabled(root, "codex")
+    assert not setup.limited_enabled(root, "claude")
+    assert not (root / ".agents").exists()
+    output = capsys.readouterr().out
+    assert "Codex hook trust unconfirmed" in output
+    assert shlex.split(output.splitlines()[-1])[1:] == ["monitor", "--project", str(root), "--watch"]
+    assert setup.main(args) == 0
+    for name in ("codex", "claude"):
+        data = json.loads((root / setup.TARGETS[name][0]).read_text())
+        assert data == setup.configuration(name, auto_plan=True)
+    assert check.call_count == 2
+
+
+def test_start_reports_missing_clients_and_preserves_conflicts(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(setup.Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setattr(setup.shutil, "which", lambda _: None)
+    assert setup.start(tmp_path) == 1
+    assert "No supported CLI" in capsys.readouterr().err
+    monkeypatch.setattr(setup.shutil, "which", lambda _: "/bin/client")
+    settings = tmp_path / setup.TARGETS["claude"][0]
+    settings.parent.mkdir()
+    original = '{"statusLine":{"command":"custom"}}'
+    settings.write_text(original)
+    assert setup.start(tmp_path, "claude") == 1
+    assert settings.read_text() == original
+    assert not (tmp_path / "home").exists()
+    assert "custom statusLine preserved" in capsys.readouterr().err

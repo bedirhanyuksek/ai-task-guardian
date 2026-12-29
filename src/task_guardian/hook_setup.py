@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+import shlex
 import shutil
 import sys
 
@@ -136,7 +137,58 @@ def register(root, agent, action, *, limited=False):
         entry.unlink(missing_ok=True)
 
 
+def start(root, agent=None, *, dry_run=False, launcher="guardian"):
+    """Install automatic planning and check the resulting local configuration."""
+    root = root.expanduser().resolve()
+    if not root.is_dir():
+        print(f"Choose an existing project directory: {root}", file=sys.stderr)
+        return 1
+    agents = [agent] if agent else [name for name, (_, binary) in TARGETS.items()
+                                  if shutil.which(binary)]
+    if not agents:
+        print("No supported CLI on PATH. Install and sign in to codex, claude or agy first.",
+              file=sys.stderr)
+        return 1
+
+    print(f"Guardian  /  {root}  ·  {'preview' if dry_run else 'automatic planning'}")
+    configured = []
+    for name in agents:
+        try:
+            result = manage(root, name, "install", dry_run, auto_plan=True)
+            print(f"  {name}  {result}")
+            if dry_run:
+                configured.append(name)
+                continue
+            # Preserve an earlier explicit low-quota opt-in for this client.
+            limited = limited_enabled(root, name)
+            register(root, name, "install", limited=limited)
+            status = manage(root, name, "doctor", False)
+            print(f"    {status}" + (" (experimental limited mode)" if limited else ""))
+            if not status.startswith("configured (auto-plan)"):
+                continue
+            configured.append(name)
+        except (OSError, ValueError) as exc:
+            print(f"  {name}  {exc}", file=sys.stderr)
+    if dry_run:
+        print("Preview only. No settings written or clients started.")
+    elif configured:
+        print("Start a new chat in the project. Review any hook permissions in the client.")
+        print("Watch local activity after the first prompt:")
+        print("  " + shlex.join([launcher, "monitor", "--project", str(root), "--watch"]))
+    return int(len(configured) != len(agents))
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["start"]:
+        parser = argparse.ArgumentParser(prog="guardian start", description=start.__doc__)
+        parser.add_argument("project", type=Path, nargs="?", default=Path.cwd())
+        parser.add_argument("--agent", choices=TARGETS, help="Only configure this agent")
+        parser.add_argument("--dry-run", action="store_true", help="Preview without writing files")
+        args = parser.parse_args(argv[1:])
+        launcher = Path(__file__).resolve().parents[2] / "guardian"
+        return start(args.project, args.agent, dry_run=args.dry_run, launcher=str(launcher))
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["install", "doctor", "uninstall"])
     parser.add_argument("agents", nargs="*", help="codex claude antigravity (default: auto)")

@@ -6,6 +6,21 @@ settings. Disable overages in the client if you want included usage only.
 
 ## Automatic setup
 
+Run `./guardian start /path/to/project` from the checkout. The default target
+is the current directory. This enables automatic planning for every detected
+client and registers the project locally. Add `--agent codex`, `--agent claude`
+or `--agent antigravity` to limit setup. Use `--dry-run` for a read-only preview.
+An existing experimental limited-mode preference is preserved. The command
+does not start an agent task, a watcher or a background server.
+
+Each client is configured independently. A conflict produces an error and
+a nonzero exit status. Successfully configured clients remain installed.
+The check confirms configuration and reports Codex trust when available.
+Review unconfirmed permissions in your client. Start a new chat in the
+project and use the printed monitor command to check for real hook activity.
+
+### Manual hook options
+
 Run `./guardian install --project /path/to/project` to configure clients found
 on PATH. Use `./guardian install claude codex --project /path/to/project` to
 limit the selection. Add `--dry-run` to preview. Existing JSON entries are

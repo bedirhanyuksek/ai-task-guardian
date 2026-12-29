@@ -32,6 +32,17 @@ app = typer.Typer(
 )
 
 
+@app.command("start")
+def start_project(project: Path = typer.Argument(Path(".")),
+                  agent: Optional[str] = typer.Option(None, "--agent"),
+                  dry_run: bool = typer.Option(False, "--dry-run")) -> None:
+    """Set up automatic planning and check the project hooks."""
+    from task_guardian.hook_setup import TARGETS, start
+    if agent is not None and agent not in TARGETS:
+        raise typer.BadParameter("choose codex, claude or antigravity")
+    raise typer.Exit(start(project, agent, dry_run=dry_run))
+
+
 @app.command("open")
 def open_dashboard(project: Optional[Path] = typer.Option(None, "--project"),
                    port: int = typer.Option(8765, "--port")) -> None:
