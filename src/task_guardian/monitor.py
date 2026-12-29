@@ -2,12 +2,14 @@
 import argparse
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import re
 import shutil
 import textwrap
 import sys
 import time
+import unicodedata
 
 from .subscriptions import CACHE_SECONDS, strategy, project_key, session_plan
 from .cost_history import History
@@ -208,6 +210,37 @@ def display(root, directory, now, *, audit=False, session=None):
     return "\n".join(lines)
 
 
+def fit_line(line, columns):
+    # Leave the rightmost cell unused to avoid auto-wrap on the bottom row.
+    space = max(0, columns - 1)
+    result = []
+    for char in line:
+        if not char.isprintable():
+            continue
+        width = 0 if unicodedata.combining(char) else (
+            2 if unicodedata.east_asian_width(char) in ("W", "F") else 1)
+        if width > space:
+            break
+        result.append(char)
+        space -= width
+    return "".join(result)
+
+
+def watch_frame(snapshot, columns, rows):
+    lines = snapshot.splitlines()
+    if len(lines) >= rows:
+        lines = [line for line in lines if line and not line.startswith("─")]
+    available = max(1, rows - 1)
+    hidden = max(0, len(lines) - available)
+    lines = lines[:available]
+    if rows > 1:
+        hint = f"  ·  +{hidden} lines, omit --watch for all" if hidden else ""
+        lines.append("Ctrl+C exit  ·  5s" + hint)
+    # Absolute cursor positioning avoids scrollback even on the last line.
+    return "".join(f"\033[{i};1H\033[2K" + fit_line(line, columns)
+                   for i, line in enumerate(lines, 1)) + "\033[J"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path.cwd())
@@ -218,16 +251,28 @@ def main(argv=None):
     root = args.project.resolve()
     if not root.is_dir():
         parser.error("Choose an existing project directory")
+    live = args.watch and sys.stdout.isatty() and os.environ.get("TERM") != "dumb"
+    if args.watch and not live:
+        print("Live view requires an interactive terminal. Showing one snapshot.", file=sys.stderr)
     try:
+        if live:
+            sys.stdout.write("\033[?1049h\033[?25l")
         while True:
-            if args.watch and sys.stdout.isatty():
-                print("\033[2J\033[H", end="")
-            print(display(root, Path.home() / ".guardian/subscriptions", time.time(), audit=args.audit, session=args.session), flush=True)
-            if not args.watch:
-                break
+            snapshot = display(root, Path.home() / ".guardian/subscriptions", time.time(),
+                               audit=args.audit, session=args.session)
+            if not live:
+                print(snapshot)
+                return
+            columns, rows = shutil.get_terminal_size()
+            sys.stdout.write(watch_frame(snapshot, columns, rows))
+            sys.stdout.flush()
             time.sleep(5)
     except KeyboardInterrupt:
         return
+    finally:
+        if live:
+            sys.stdout.write("\033[?25h\033[?1049l")
+            sys.stdout.flush()
 
 
 if __name__ == "__main__":

@@ -84,6 +84,11 @@ not proof it followed the instructions.
 ./guardian monitor --project /path/to/app --audit
 ```
 
+In an interactive terminal, `--watch` updates the same screen every five
+seconds. Press Ctrl+C to return to your previous screen. If the terminal is
+small, enlarge it or omit `--watch` for the complete listing. Redirected
+output and terminals with `TERM=dumb` receive one plain snapshot.
+
 The monitor expands the newest reading per agent and other recent sessions.
 Use `--session ID` with the eight-character ID to focus on one chat, including
 its saved steps. Combine it with `--watch` to keep that chat selected.

@@ -124,3 +124,45 @@ def test_monitor_focus_and_old_complete_plan(tmp_path, monkeypatch):
     assert "old-task" in focused and old not in focused
     assert "STALE" in display(tmp_path, cache, 205, session=old)
     assert "No matching" in display(tmp_path, cache, 205, session="unknown")
+
+
+def test_watch_fits_small_terminal_without_scrolling():
+    from task_guardian.monitor import fit_line, watch_frame
+
+    assert fit_line("a界b", 4) == "a界"
+    frame = watch_frame("latest\nquota\nplan\nextra\nolder", 46, 4)
+    assert "latest" in frame and "plan" in frame and "+2 lines" in frame
+    assert "older" not in frame and "\n" not in frame
+    assert "\033[4;1H" in frame and "\033[5;1H" not in frame
+
+
+def test_live_watch_restores_terminal_after_two_frames(tmp_path, monkeypatch):
+    from io import StringIO
+    from task_guardian import monitor
+
+    output = StringIO()
+    monkeypatch.setattr(output, "isatty", lambda: True)
+    monkeypatch.setattr(monitor.sys, "stdout", output)
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.setattr(monitor.shutil, "get_terminal_size", lambda: monitor.os.terminal_size((60, 8)))
+    frames = iter(["latest", "updated"])
+    monkeypatch.setattr(monitor, "display", lambda *a, **kw: next(frames))
+    def tick(seconds):
+        if "updated" in output.getvalue():
+            raise KeyboardInterrupt
+    monkeypatch.setattr(monitor.time, "sleep", tick)
+    monitor.main(["--watch", "--project", str(tmp_path)])
+    text = output.getvalue()
+    assert text.count("\033[?1049h") == 1
+    assert text.count("\033[1;1H") == 2
+    assert text.endswith("\033[?25h\033[?1049l")
+    assert "\n" not in text
+
+
+def test_noninteractive_watch_prints_once(tmp_path, capsys):
+    from task_guardian import monitor
+
+    monitor.main(["--watch", "--project", str(tmp_path)])
+    result = capsys.readouterr()
+    assert result.out.count("GUARDIAN") == 1 and "\033" not in result.out
+    assert "one snapshot" in result.err
