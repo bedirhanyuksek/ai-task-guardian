@@ -1,24 +1,42 @@
-# AI Task Guardian — Architecture Overview
+# How Guardian works
 
-## Core Pipeline
+## Subscription hooks
 
-1. **ResourceTracker & ResourceEstimator (`resource_manager/`)**
-   - Tracks `input_tokens`, `output_tokens`, `cached_tokens`, `context_used_tokens`, and provider rate-limit headers.
-   - Computes dynamic `shutdown_reserve_tokens` based on modified file count and pending verifications.
-   - Evaluates whether a candidate `TaskStep` fits inside `effective_remaining_tokens = remaining_tokens - shutdown_reserve_tokens`.
+1. `hook_setup.py` registers project hooks and records the project locally.
+2. `subscriptions.py` handles client events and caches account readings by
+   session. The existing agent writes the plan and reports progress.
+3. `quota_plan.py` checks dependencies and estimated costs against each quota
+   window. `cost_history.py` stores local observations for repeated tasks.
+4. The hook sends guidance when the plan or quota strategy changes.
+   `monitor.py` and `dashboard.py` display the local records.
 
-2. **PolicyEngine (`engine/policy.py`)**
-   - Evaluates four signals: budget runway ratio, context window pressure, rate-limit headroom, and consecutive failures.
-   - Applies hysteresis between `NORMAL` and `RESOURCE_OPTIMIZATION` and monotonic narrowing once `COMPLETION_PRIORITY` or `SAFE_SHUTDOWN` is entered.
+[Subscription setup](SUBSCRIPTIONS.md) covers client differences, planning
+rules and telemetry limits. See [quota experiments](QUOTA_EXPERIMENT.md)
+for simulated comparisons.
 
-3. **TaskPlanner (`task_planner/planner.py`)**
-   - Manages step dependencies and enforces `COMPLETION_PRIORITY` (blocks starting new `PENDING` steps; only finishes `IN_PROGRESS` steps).
-   - Enforces `VerificationFailedError` if `mark_completed` is called without passing verification.
+## Optional verification
 
-4. **CheckpointManager & RecoveryLoader (`checkpoint/`, `recovery/`)**
-   - Saves checkpoints atomically with SHA-256 checksums, SQLite WAL index, and Git diff patches.
-   - Recovers gracefully by falling back to earlier verified checkpoints if the newest file is corrupted.
+`protected.py` creates a separate Git repository. A post-commit hook checks
+a fresh export of the commit and records passing revisions in local Git refs.
+The planner can use those refs to check milestone progress. [Protected mode](PROTECTED.md)
+explains what survives an interruption.
 
-5. **ProviderAdapter (`providers/`)**
-   - `MockProvider` for deterministic tests and offline demos.
-   - `AnthropicProvider` and `OpenAIProvider` for official API usage and rate-limit header extraction.
+## Token budgets and MCP
+
+The optional Python CLI also has a token-budget engine. Its tracker,
+policy and planner use a configured budget, provider telemetry and task
+estimates. Checkpoints include checksums and can include Git patches.
+A token budget is independent of subscription percentages.
+
+After installing the [development dependencies](../CONTRIBUTING.md), try
+the mock provider in a disposable project.
+
+```bash
+./guardian demo --budget 12000
+./guardian run --plan examples/sample_plan.json --budget 8500
+./guardian resume --execute --budget 25000
+```
+
+For MCP clients, inspect `./guardian install-mcp --help` before registering
+the server. The separate `./guardian setup` command initializes local engine
+state and registers MCP. Subscription hooks work without either command.
