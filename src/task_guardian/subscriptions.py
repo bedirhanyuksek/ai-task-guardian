@@ -248,9 +248,8 @@ def plan_message(path, values, previous, state, history, *, auto_prompt=False, c
                     return ""
                 state["renewal_sent"] = True
                 relative = path.relative_to(history.root)
-                return (f"Guardian: for new multi-step work replace the finished {relative} "
-                        "before edits. Keep the schema, reset statuses and estimate costs including tests. "
-                        "Skip questions and follow-ups without new work.")
+                return (f"Guardian: only for new multi-step work, replace the finished {relative} "
+                        "before edits. Reset progress. Re-estimate costs including tests.")
         if mode == "verification":
             reason = {"missing": "Include this milestone ID in the plan.",
                       "sync": "HEAD passed. Update the plan before continuing.",
@@ -277,13 +276,15 @@ def plan_message(path, values, previous, state, history, *, auto_prompt=False, c
             message = (f"Guardian [limited] next: {steps[0]}. Only this tested outcome: "
                        f"{steps[-1]}. Set in_progress before work, completed after checks. Stop there.")
         elif mode == "complete":
-            message = "Guardian: plan exhausted. Verify the delivery."
+            message = "Guardian: plan exhausted. Report checks and stop."
         else:
             steps = plan["selected"]
-            scope = "Report deferred requirements. " if mode == "partial" else ""
-            message = (f"Guardian [{mode}] next: {steps[0]}. {scope}"
-                       f"Selected: {', '.join(steps[:8])}. "
-                       f"Deferred: {len(plan['deferred'])}. Set in_progress before work, completed after checks.")
+            message = f"Guardian [{mode}] next: {steps[0]}. "
+            if len(steps) > 1:
+                message += f"Selected: {', '.join(steps[:8])}. "
+            if plan["deferred"]:
+                message += f"Report {len(plan['deferred'])} deferred. "
+            message += "Set in_progress before work, completed after checks."
     except (ValueError, TypeError, KeyError, OSError):
         state.pop("observing", None)
         message = "Guardian: invalid subscription plan. Check dependencies and costs before new work."
@@ -295,13 +296,12 @@ def plan_message(path, values, previous, state, history, *, auto_prompt=False, c
 
 def planning_instruction(relative):
     return (
-        f"Guardian: only for multi-step implementation, write local {relative} before edits. "
-        'JSON {"steps":[{"step_id":"list","cost_group":"small-ui","quota_cost":{"*":5},'
+        f"Guardian: only for multi-step work, write {relative} before edits. "
+        'Example {"steps":[{"step_id":"list","cost_group":"ui","quota_cost":{"*":5},'
         '"dependencies":[],"optional":false,"deliverable":true}]}. '
-        "Replace example with actual small tested increments and conservative estimated quota points. "
-        "Mark only independently usable outcomes deliverable. Keep requirements mandatory. "
-        "Follow quota guidance, update status in_progress then completed after tests. "
-        "Replace a finished plan for a new task. Never commit the plan. Skip questions and single edits."
+        "Only requested steps. Budget quota points conservatively including tests. "
+        "Only usable outcomes are deliverable. Never commit plans. "
+        "No plan for questions or single edits. Stop when done."
     )
 
 
@@ -378,12 +378,10 @@ def update(agent, event, payload, path, now, *, auto_plan=False):
                 and event in ("UserPromptSubmit", "SessionStart", "PreInvocation")):
             if mode == "finish":
                 low_intro = True
-                intro = (f"Guardian: Low quota. Finish active work first. For new implementation "
-                         f"write a local plan at {relative}. "
-                         'JSON {"steps":[{"step_id":"fix","quota_cost":{"*":2},"deliverable":true}]}. '
-                         "Use real IDs and conservative percentage points including tests. "
-                         "Link dependencies, defer remaining scope. Wait for selection before edits. "
-                         "Never commit the plan. Skip questions.")
+                intro = (f"Guardian: Low quota. Finish active work first. For new edits plan at {relative}. "
+                         'Example {"steps":[{"step_id":"fix","quota_cost":{"*":2},"deliverable":true}]}. '
+                         "Estimate points including tests. Link dependencies. Wait for selection before edits. "
+                         "Never commit plans. Skip questions.")
             else:
                 intro = planning_instruction(relative)
             names = milestone_names(root)

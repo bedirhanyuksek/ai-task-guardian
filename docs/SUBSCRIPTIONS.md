@@ -46,7 +46,11 @@ check the mode. Reinstall without the flag to revert to quiet hooks.
 
 The first eligible session or prompt event gives the agent a short plan
 schema and a path under `.guardian/plans/` based on its hashed session ID.
-The initial instruction asks it to skip questions and single edits.
+Even a short question can receive the initial instruction. Guardian leaves
+task classification to the existing agent and asks it to skip planning for
+questions and single edits under the default policy. Completing the plan
+prompts the agent to report checks and stop. Remaining quota does not create
+additional tasks.
 With Codex and Claude Code, submitting a new prompt after completion marks
 the old automatic plan as previous. Guardian leaves that file intact and
 sends one short reminder per finished plan when quota permits. The agent

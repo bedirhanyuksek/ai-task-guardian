@@ -210,3 +210,48 @@ def test_invocation_is_not_a_new_user_request(tmp_path, monkeypatch):
         event = sub.handle("antigravity", "PreInvocation", payload, cache, t, auto_plan=True)
         assert "replace the finished" not in str(event)
     assert sessions(tmp_path, cache, 102)[0]["plan"] == "complete"
+
+
+@pytest.mark.parametrize("prompt,tools", [("What does this setting do?", 0),
+                                          ("Change the button label", 6)])
+def test_simple_request_guidance_budget(tmp_path, monkeypatch, prompt, tools):
+    from unittest.mock import Mock
+
+    poll = Mock(return_value={"rateLimits": {"primary": {"usedPercent": 20}}})
+    monkeypatch.setattr(sub, "read_live", poll)
+    payload = {"cwd": str(tmp_path), "session_id": "short", "prompt": prompt}
+    cache = tmp_path / "cache"
+
+    def fire(event):
+        return sub.handle("codex", event, payload, cache, 100, auto_plan=True)
+
+    intro = fire("UserPromptSubmit")["hookSpecificOutput"]["additionalContext"]
+    assert "No plan for questions or single edits" in intro
+    assert "Stop when done" in intro
+    assert len(intro.encode()) <= 430
+    for _ in range(tools):
+        assert fire("PostToolUse") == {}
+    assert fire("UserPromptSubmit") == {}
+    poll.assert_called_once()
+    assert not (tmp_path / ".guardian").exists()
+    state = sub.cache_path(cache, "codex", "short").read_text()
+    assert prompt not in state
+    assert json.loads(state)["guidance_counts"]["messages"] == 1
+
+
+def test_small_plan_stops_with_quota_left(tmp_path, monkeypatch):
+    monkeypatch.setattr(sub, "read_live", lambda _: {"rateLimits": {"primary": {"usedPercent": 5}}})
+    payload = {"cwd": str(tmp_path), "session_id": "short"}
+    plan = tmp_path / ".guardian/subscription-plan.json"
+    plan.parent.mkdir()
+    step = {"step_id": "fix-label", "quota_cost": {"*": 1}}
+
+    def fire(status):
+        plan.write_text(json.dumps({"steps": [dict(step, status=status)]}))
+        return sub.handle("codex", "PostToolUse", payload, tmp_path / "cache", 100)
+
+    first = fire("pending")["hookSpecificOutput"]["additionalContext"]
+    assert first.count("fix-label") == 1 and "deferred" not in first
+    assert fire("in_progress") == {}
+    assert "Report checks and stop" in str(fire("completed"))
+    assert fire("completed") == {}
