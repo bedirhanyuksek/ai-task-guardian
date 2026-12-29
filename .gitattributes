@@ -1,0 +1,2 @@
+guardian text eol=lf
+guardian.cmd text eol=crlf

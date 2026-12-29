@@ -11,15 +11,16 @@ def main():
     sys.path.insert(0, str(root / "src"))
     action = sys.argv[1] if len(sys.argv) > 1 else "--help"
     args = sys.argv[2:]
+    command = r".\guardian.cmd" if sys.platform == "win32" else "python guardian.py"
     if action in ("--help", "-h"):
-        print("""Guardian · subscription-aware coding plans
+        print(f"""Guardian · subscription-aware coding plans
 
-  python guardian.py demo                       Play the offline example
-  python guardian.py start PATH --dry-run       Preview setup
-  python guardian.py start PATH                 Enable automatic planning
-  python guardian.py monitor --project PATH --watch
-  python guardian.py doctor --project PATH
-  python guardian.py uninstall --project PATH
+  {command} demo                       Play the offline example
+  {command} start PATH --dry-run       Preview setup
+  {command} start PATH                 Enable automatic planning
+  {command} monitor --project PATH --watch
+  {command} doctor --project PATH
+  {command} uninstall --project PATH
 
 Other commands: install, plan, open, dashboard. Use COMMAND --help for options.""")
         return
@@ -40,7 +41,7 @@ Other commands: install, plan, open, dashboard. Use COMMAND --help for options."
         sys.argv = ["guardian.py plan", *args]
         return quota_plan.main()
     else:
-        sys.exit("Unknown command. Run python guardian.py --help.")
+        sys.exit(f"Unknown command. Run {command} --help.")
 
 
 if __name__ == "__main__":

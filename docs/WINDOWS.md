@@ -1,13 +1,12 @@
 # Try Guardian on Windows
 
 Open PowerShell in the extracted repository folder. Use Python 3.11 or
-newer. If your Python launcher is `py`, substitute `py -3` for `python`.
+newer. The launcher checks `python` and then `py -3` automatically.
 
 ## Run the demo
 
 ```powershell
-python --version
-python -X utf8 guardian.py demo
+.\guardian.cmd demo
 ```
 
 The demo uses a simulated weekly quota. It needs no account, pip install,
@@ -22,28 +21,27 @@ Choose a trusted project and replace the example path below.
 
 ```powershell
 $project = "C:\Projects\My App"
-python -X utf8 guardian.py start $project --agent codex --dry-run
-python -X utf8 guardian.py start $project --agent codex
+.\guardian.cmd start $project
 ```
 
-Replace `codex` with `claude` or `antigravity` for another client. Omit
-`--agent codex` to configure all detected clients. Review permissions in the
+This configures all detected clients. Add `--agent codex`, `--agent claude` or
+`--agent antigravity` to select just one. Add `--dry-run` to preview changes. Review permissions in the
 client, open a new chat in that project and send a request. Keep the
 Guardian folder and Python installation in place.
 
 ```powershell
-python -X utf8 guardian.py doctor codex --project $project
-python -X utf8 guardian.py monitor --project $project --watch
+.\guardian.cmd doctor --project $project
+.\guardian.cmd monitor --project $project --watch
 ```
 
 Press Ctrl+C to exit the monitor. If it shows one reading and exits, try
 Windows Terminal. For the optional dashboard, use
-`python -X utf8 guardian.py open --project $project`.
+`.\guardian.cmd open --project $project`.
 
 To remove the project's Guardian hooks, run
 
 ```powershell
-python -X utf8 guardian.py uninstall --project $project
+.\guardian.cmd uninstall --project $project
 ```
 
 ## Scope of the preview

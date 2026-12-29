@@ -25,16 +25,24 @@ These decisions depend on the estimates and recent usage. To replay the
 example locally without an account or project changes, run
 
 ```bash
-python3 examples/replay_quota.py --watch
+./guardian demo
 ```
 
 ## Get started
 
-Use Python 3.11+ and a signed-in agent CLI on your PATH. On macOS or Linux,
-run this from the Guardian checkout and choose a project you trust.
+Use Python 3.11+ and a signed-in agent CLI on your PATH. From the Guardian
+folder, choose a project you trust.
+
+**macOS / Linux**
 
 ```bash
 ./guardian start /path/to/app
+```
+
+**Windows PowerShell** ([experimental](docs/WINDOWS.md))
+
+```powershell
+.\guardian.cmd start "C:\Projects\My App"
 ```
 
 This installs project hooks for detected agents and enables automatic
@@ -48,20 +56,11 @@ your task as usual. To follow along in a terminal, run
 ./guardian monitor --project /path/to/app --watch
 ```
 
+On Windows, use `.\guardian.cmd` in place of `./guardian` for the same commands,
+including `.\guardian.cmd demo`. Setup prints the exact monitor command to copy.
+
 Press Ctrl+C to exit. To remove the hooks, run
 `./guardian uninstall --project /path/to/app`.
-
-### Windows preview
-
-From PowerShell in the Guardian checkout, try the offline demo first.
-
-```powershell
-python -X utf8 guardian.py demo
-```
-
-For a project, use `python -X utf8 guardian.py start "C:\Projects\My App"`.
-Native Windows support is experimental. See the [Windows guide](docs/WINDOWS.md)
-for setup, monitoring and limitations.
 
 ## What to expect
 

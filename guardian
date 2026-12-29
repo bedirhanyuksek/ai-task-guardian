@@ -9,6 +9,7 @@ case "${1:-}" in
     cat <<'HELP'
 Guardian · subscription-aware coding plans
 
+  ./guardian demo                          Play the offline example
   ./guardian start /path/to/app            Set up detected agents with automatic planning
   ./guardian start /path/to/app --dry-run  Preview changes
   ./guardian monitor --project PATH --watch
@@ -21,6 +22,8 @@ HELP
     exit 0 ;;
   cli)
     shift ;;
+  demo)
+    exec python3 "${ROOT_DIR}/guardian.py" "$@" ;;
   start)
     shift
     PYTHONPATH="${ROOT_DIR}/src" exec python3 -m task_guardian.hook_setup start "$@" ;;

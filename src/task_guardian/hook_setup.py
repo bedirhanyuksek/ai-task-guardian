@@ -142,7 +142,7 @@ def monitor_command(launcher, root):
     if os.name == "nt":
         def quote(value):
             return "'" + str(value).replace("'", "''") + "'"
-        prefix = "guardian" if launcher == "guardian" else f"python -X utf8 {quote(launcher)}"
+        prefix = "guardian" if launcher == "guardian" else f"& {quote(launcher)}"
         return f"{prefix} monitor --project {quote(root)} --watch"
     return shlex.join([launcher, "monitor", "--project", str(root), "--watch"])
 
@@ -196,7 +196,7 @@ def main(argv=None):
         parser.add_argument("--agent", choices=TARGETS, help="Only configure this agent")
         parser.add_argument("--dry-run", action="store_true", help="Preview without writing files")
         args = parser.parse_args(argv[1:])
-        launcher = Path(__file__).resolve().parents[2] / ("guardian.py" if os.name == "nt" else "guardian")
+        launcher = Path(__file__).resolve().parents[2] / ("guardian.cmd" if os.name == "nt" else "guardian")
         return start(args.project, args.agent, dry_run=args.dry_run, launcher=str(launcher))
 
     parser = argparse.ArgumentParser(description=__doc__)
